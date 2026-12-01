@@ -1,0 +1,69 @@
+# Outside check for the Track Edge PC: four times an hour, read heartbeat.json (pushed by the PC once an hour) and
+# fail this run when it is too old, so GitHub sends its "workflow run failed" notice. Script: .github/scripts/heartbeat.py
+# The "State: ..." steps record what the check decided (exactly one of them runs); the next run reads them back
+# through the API (read only) to know whether an all-clear is owed. Their names must match MARKERS in heartbeat.py.
+name: "ALARM: Track Edge PC is not publishing"
+
+on:
+  schedule:
+    - cron: "13,28,43,58 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a test alarm (yes = this run fails on purpose)"
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pc-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Get the newest heartbeat
+        id: checkout
+        uses: actions/checkout@v7
+        continue-on-error: true
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Check the PC heartbeat
+        id: check
+        if: steps.checkout.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TE_ALARM_TOPIC: ${{ secrets.TE_ALARM_TOPIC }}
+          TE_ALARM_SERVER: ${{ secrets.TE_ALARM_SERVER }}
+          TE_TEST: ${{ inputs.test }}
+        run: python3 .github/scripts/heartbeat.py
+
+      - name: "State: alerted"
+        if: always() && steps.check.outputs.state == 'alerted'
+        run: echo "state alerted"
+
+      - name: "State: held"
+        if: always() && steps.check.outputs.state == 'held'
+        run: echo "state held"
+
+      - name: "State: clear"
+        if: always() && steps.check.outputs.state == 'clear'
+        run: echo "state clear"
+
+      - name: "State: ok"
+        if: always() && steps.check.outputs.state == 'ok'
+        run: echo "state ok"
+
+      - name: "State: test"
+        if: always() && steps.check.outputs.state == 'test'
+        run: echo "state test"
