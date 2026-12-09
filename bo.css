@@ -1,0 +1,23 @@
+/* Best option ticket: the app's own "next pick" ticket (.g-next), one extra modifier. No new colours or fonts. */
+.bo-pair{grid-area:b;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:8px}
+.bo-pair.none{margin:8px 0 0}
+.bo-pair .g-next.bo{margin:0;display:flex;flex-direction:column;align-items:stretch}
+.bo-pair .g-next.bo .tk-foot{margin-top:auto}
+.g-next.bo .bx.bo-h{background:#14211c;color:var(--brass-2)}
+.g-hero .g-in.has-bo{grid-template-areas:"b b" "h a" "l a"}
+.g-hero .g-in.has-bo.bo-low{grid-template-areas:"h a" "l a" "b b"}
+@media (max-width:900px){.g-hero .g-in.has-bo{grid-template-areas:"h" "b" "a" "l"}.g-hero .g-in.has-bo.bo-low{grid-template-areas:"h" "a" "b" "l"}}
+@media (max-width:700px){.bo-pair{grid-template-columns:minmax(0,1fr);gap:14px}}
+.g-next.bo.none .who{font-size:21px}
+.g-next.bo .cd b{white-space:nowrap}
+@media (max-width:380px){.g-next.bo .cd b{font-size:15.5px}}
+.g-next.bo .who{overflow-wrap:anywhere}
+.bo-pill{display:inline-flex;align-items:center;gap:7px;font:700 13px var(--sans);letter-spacing:.04em;padding:5px 12px;border-radius:999px;white-space:nowrap;color:#fff;border:1.5px dashed rgba(255,255,255,.45)}
+.bo-pill.pick{background:#117a4c;border:1.5px solid #117a4c}
+.bo-pill.pick::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:boP 1.6s ease-in-out infinite}
+.bo-pill.next{background:var(--brass);border:1.5px solid var(--brass);color:#1d1503}
+@keyframes boP{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.bo-pill.pick::before{animation:none}}
+.g-next.bo .cd b.go{color:#117a4c}
+.g-next.bo .why b.loss{color:#a8321f}
+.g-next.bo .why b.gain{color:#117a4c}
