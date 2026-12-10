@@ -1,0 +1,59 @@
+/* Money band for the Today page (10 Dec). Look only, reads goal.json. Uses the site's own paper, ink, brass and turf.
+   No pink: money down is red figures on the site's white panel. */
+.gl-band,.gl-band *{box-sizing:border-box}
+.gl-band{display:block;width:100%;background:transparent;scroll-margin-top:130px}
+.gl-in{max-width:1160px;margin:0 auto;padding:22px 20px 18px}
+.gl-hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin:0 0 14px}
+.gl-hd h2{margin:0;font:700 24px/1.15 Sora,Inter,system-ui,sans-serif;color:var(--ink,#14211c);letter-spacing:-.01em}
+.gl-hd p{margin:0;font:500 13px/1.4 Inter,system-ui,sans-serif;color:var(--ink-3,#55665e)}
+.gl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.gl-a,.gl-b{border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.gl-a{background:linear-gradient(135deg,#0f5a3e,#147d52);color:#fff}
+.gl-b{background:var(--panel,#fffefb);border:1px solid rgba(20,33,28,.14);color:var(--ink,#14211c)}
+.gl-k{display:block;font:700 12px/1.3 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.gl-a .gl-k{color:var(--brass-2,#ecc264)}.gl-b .gl-k{color:var(--ink-3,#55665e)}
+.gl-ans{display:block;font:700 28px/1.1 Sora,Inter,system-ui,sans-serif;letter-spacing:-.01em}
+.gl-cd{display:flex;gap:8px}
+.gl-cd span{display:block;background:rgba(255,255,255,.14);border-radius:12px;padding:8px 10px;min-width:64px;text-align:center;font:700 30px/1 Sora,Inter,sans-serif}
+.gl-cd small{display:block;margin-top:4px;font:500 12px/1.2 Inter,sans-serif;opacity:.85}
+.gl-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.gl-dots{display:flex;gap:7px}
+.gl-dots i{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.6);display:block}
+.gl-dots i.on{background:var(--brass,#d9a738);border-color:var(--brass,#d9a738)}
+.gl-dots.b i{border:0}.gl-dots.b i.up{background:#12804f}.gl-dots.b i.dn{background:#c0392b}
+.gl-mid{font:600 14px/1.3 Inter,system-ui,sans-serif}
+.gl-b .gl-mid{color:var(--ink-3,#55665e);font-weight:500}
+.gl-odds{width:100%;border-collapse:collapse;font:500 13px/1.3 Inter,system-ui,sans-serif;background:rgba(255,255,255,.08);border-radius:10px;overflow:hidden}
+.gl-odds caption{text-align:left;padding:0 0 6px;font:600 13px/1.3 Inter,sans-serif;color:#e1f1e8}
+.gl-odds th,.gl-odds td{padding:7px 8px;text-align:right;border-top:1px solid rgba(255,255,255,.12)}
+.gl-odds tr:first-child th{border-top:0;color:#cfe8da;font-weight:600}
+.gl-odds tr th:first-child{text-align:left;color:#e1f1e8;font-weight:500}
+.gl-odds td{font:700 17px/1.1 Sora,Inter,sans-serif}
+.gl-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.gl-st{border-left:4px solid currentColor;padding:2px 0 2px 10px;min-width:0}
+.gl-st b{display:block;font:700 24px/1.1 Sora,Inter,system-ui,sans-serif}
+.gl-st span{display:block;font:500 12px/1.35 Inter,system-ui,sans-serif;color:var(--ink-3,#55665e)}
+.gl-up{color:#12804f}.gl-dn{color:#b3362b}
+[data-theme=dark] .gl-up{color:#4ade80}[data-theme=dark] .gl-dn{color:#f87171}
+.gl-small{margin:0;font:400 13px/1.45 Inter,system-ui,sans-serif;color:var(--ink-3,#55665e)}
+.gl-more{margin-top:auto;font:400 13px/1.45 Inter,system-ui,sans-serif}
+.gl-more summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.gl-a .gl-more summary{color:var(--brass-2,#ecc264)}.gl-b .gl-more summary{color:#1f5f8b}
+[data-theme=dark] .gl-b .gl-more summary{color:#7cc4f0}
+.gl-more p{margin:6px 0 0}.gl-a .gl-more p{color:#e1f1e8}.gl-b .gl-more p{color:var(--ink-3,#55665e)}
+.gl-pill{display:flex;width:max-content;max-width:100%;align-items:center;gap:6px;margin:10px 0 12px;padding:7px 14px;min-height:36px;border-radius:999px;
+ border:1px solid var(--brass,#d9a738);background:rgba(217,167,56,.16);color:var(--brass-2,#ecc264);font:600 13px/1.3 Inter,system-ui,sans-serif;cursor:pointer;text-align:left}
+.gl-pill:hover{background:rgba(217,167,56,.26)}
+@media (max-width:900px){.gl-grid{grid-template-columns:1fr}}
+@media (max-width:760px){.gl-band{scroll-margin-top:70px}}
+@media (max-width:480px){.gl-in{padding:18px 14px 12px}.gl-hd h2{font-size:21px}.gl-a,.gl-b{padding:16px}.gl-ans{font-size:23px}
+ .gl-cd span{min-width:54px;font-size:25px;padding:7px 6px}.gl-st b{font-size:20px}.gl-odds td{font-size:15px}.gl-odds th,.gl-odds td{padding:6px 5px}}
+.gl-strip{display:flex;flex-direction:column;gap:6px}
+.gl-strip div{display:flex;gap:3px}
+.gl-strip i{display:block;flex:1 1 0;min-width:4px;height:26px;border-radius:4px}.gl-strip i.up{background:#12804f}.gl-strip i.dn{background:#c0392b}
+.gl-odds th small{display:block;font:500 11px/1.25 Inter,sans-serif;opacity:.8;margin-top:2px}
+.gl-sub{display:block;margin-top:-4px;font:500 13px/1.35 Inter,system-ui,sans-serif;color:var(--ink-3,#55665e)}
+.gl-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;color:#fff}
+.gl-chip.up{background:#0b6b40;box-shadow:0 0 0 1px rgba(255,255,255,.55)}.gl-chip.dn{background:#a5281d;box-shadow:0 0 0 1px rgba(255,255,255,.55)}
+.gl-odds tr:first-child th{white-space:nowrap}.gl-odds th small{white-space:normal}
+@media (max-width:420px){.gl-odds tr:first-child th{font-size:12px}.gl-odds th,.gl-odds td{padding:6px 4px}}
