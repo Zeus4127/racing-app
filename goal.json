@@ -147,6 +147,15 @@
   "bets_at_sp": 646,
   "pct_bet_days_in_profit": 54.5,
   "bet_days": 336,
-  "calendar_days": 699
+  "calendar_days": 699,
+  "n_slow": {
+   "1": 56,
+   "5": 47,
+   "10": 48,
+   "30": 48,
+   "100": 46
+  },
+  "bets_slow": 398,
+  "slow_source": "research extra (e): fixed on 2024, scored on 2025"
  }
 }
