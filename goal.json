@@ -288,5 +288,19 @@
   },
   "bets_slow": 398,
   "slow_source": "research extra (e): fixed on 2024, scored on 2025"
+ },
+ "proof": {
+  "best_way": "Most likely, from a good box (dogs and horses, up to 2 a day)",
+  "code": "both",
+  "luck_score": 2.41,
+  "luck_target": 3.5,
+  "pct_to_proof": 68,
+  "test_bets": 875,
+  "paper_bets": 0,
+  "paper_roi_pct": null,
+  "est_days_to_proof": 589,
+  "est_date": "2028-07-22",
+  "status": "not yet",
+  "updated": "2026-12-11T18:07"
  }
 }
