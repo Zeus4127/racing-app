@@ -1,1 +1,23 @@
-[{"file":"hero.jpg","title":"Cartoon greyhounds racing","author":"Track Edge (own art)","license":"own work, CC0","url":""}]
+[
+ {
+  "file": "hero.jpg",
+  "title": "Cartoon greyhounds racing",
+  "author": "Track Edge (own art)",
+  "license": "own work, CC0",
+  "url": ""
+ },
+ {
+  "file": "next-dogs-1600.webp, next-dogs-800.webp",
+  "title": "Greyhounds racing",
+  "author": "Nancy W Beach",
+  "license": "CC BY-SA 3.0, cropped",
+  "url": "https://creativecommons.org/licenses/by-sa/3.0/"
+ },
+ {
+  "file": "next-horses-1600.webp, next-horses-800.webp",
+  "title": "Horses racing",
+  "author": "Paul Kehrer",
+  "license": "CC BY 2.0, cropped",
+  "url": "https://creativecommons.org/licenses/by/2.0/"
+ }
+]
