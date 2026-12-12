@@ -216,10 +216,16 @@
 
 
 /* Today page, wins only (Ryan 11 Dec: "only show green"): misses are not drawn, the plain totals still count them */
-.gl-green .tape i.down,.gl-green table.tt tr:has(td.down),.gl-green details .muted:has(>.down){display:none!important}
+.gl-green table.tt tr:has(td.down),.gl-green details .muted:has(>.down){display:none!important}
 .gl-green .gl-pl{color:var(--ink)!important}.gl-green .g-kpi .gl-pl{font-size:22px;line-height:1.35}
 .gl-tt,.gl-tt p{margin:10px 0;font:500 16px/1.45 Inter,system-ui,sans-serif;color:var(--ink-2)}.gl-tt b{color:var(--ink)}
 .gl-tt summary{display:flex;align-items:center;width:max-content;min-height:44px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .gl-green table.tt:has(td.down) tr.l1-hide:not(:has(td.down)){display:table-row!important}.gl-green .tbox:has(td.down) .l1-more{display:none!important}.gl-green table.tt tr:has(td.down){display:none!important}
 /* phones: a long age label ("47 min old") pushed the Next button off the edge */
 @media(max-width:420px){.mast{gap:4px!important}.mast>*{margin-left:0!important;margin-right:0!important}.mast #mkt{padding:4px 3px!important;margin-left:auto!important}.mast #ctaB{padding:7px 9px!important;font-size:12px!important}}
+/* quick look, option C (Ryan 12 Dec): no long text, no still-to-run tiles; misses stay red */
+.gl-green .gl-mv .cs,.gl-green .gl-mv .tapew>div:last-child>.lg{display:none!important}
+.gl-green .gl-mv .tape i:not(.up):not(.down){display:none!important}
+.gl-more-d{display:flex;align-items:center;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.gl-green .gl-mv .tapew{align-items:center}.gl-green .gl-mv .tapew>div:last-child{align-self:center}
+@media (min-width:901px){.gl-green .gl-mv .dn{flex-direction:row!important;align-items:center;gap:16px}}

@@ -47,7 +47,6 @@
     if (cs.length < 3) return;
     cs[0].setAttribute("stroke-dasharray", la.toFixed(1) + " " + (C - la).toFixed(1)); cs[0].setAttribute("stroke-dashoffset", "0");
     cs[1].setAttribute("stroke-dasharray", (C - la).toFixed(1) + " " + la.toFixed(1)); cs[1].setAttribute("stroke-dashoffset", (-la).toFixed(1));
-    cs[1].setAttribute("stroke", "color-mix(in srgb,var(--up) 16%,var(--panel))"); cs[1].removeAttribute("data-tip");
     cs[2].style.display = "none";
     var t = sv.querySelectorAll("text"); if (t[1]) { t[1].textContent = "of " + (a + m) + " run"; var f0 = parseFloat(t[0] && (t[0].getAttribute("font-size") || getComputedStyle(t[0]).fontSize)) || 26; t[1].setAttribute("font-size", Math.round(f0 * .55)); t[1].style.fontSize = Math.round(f0 * .55) + "px"; t[1].style.fontWeight = "700"; }
     sv.setAttribute("data-gl", "1");
@@ -71,11 +70,11 @@
     if (!pg || !pg.querySelector(".g-hero .g-next")) { if (pg) pg.classList.remove("gl-green"); return; }
     pg.classList.add("gl-green");
     var each = function (q, f) { [].forEach.call(pg.querySelectorAll(q), function (e) { if (!e.getAttribute("data-gg")) { e.setAttribute("data-gg", "1"); f(e); } }); };
-    each(".gl-mv", function (c) {
-      var s = c.querySelector(".cs"), tp = c.querySelector(".tape"), lg = [].filter.call(c.querySelectorAll(".lg.col span"), function (x) { return /missed/i.test(x.textContent); })[0];
-      if (s) s.textContent = "Green tiles are picks that landed, pale ones are still to run. Misses aren’t drawn, but they count in the %.";
-      if (tp) tp.setAttribute("aria-label", "Picks that landed, then picks still to run");
-      if (lg) lg.style.display = "none";
+    /* "How today's picks are going" keeps its red misses (Ryan 12 Dec 5:45 pm: "Change this back to reds as well looks weird being at 93% with all greens") */
+    each(".gl-mv", function (c) {   /* quick look, option C (Ryan 12 Dec 5:50 pm): ring + counts, only races already run as tiles, detail below */
+      var lg = c.querySelectorAll(".lg.col span"); if (lg[0]) lg[0].lastChild.nodeValue = " landed (won or placed)"; if (lg[2]) lg[2].lastChild.nodeValue = " to go";
+      var tp = c.querySelector(".tape"); if (tp) tp.setAttribute("aria-label", "Races already run: green landed, red missed");
+      /* "More detail" with the race-by-race list is added by dh.js (one shared list) */
     });
     each(".g-kpi .v.down", function (v) {
       var n = v.textContent.trim(); v.classList.remove("down");
