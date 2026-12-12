@@ -82,14 +82,15 @@
     } else {
       if (!R || !R.races) return rows;
       R.races.filter(function (r) { return r.code === "horses" && r.picks && r.picks.length; }).forEach(function (r) {
-        rows.push({ name: r.picks[0].name, where: r.track + " R" + r.race, start: r.start, done: !!r.result && r.picks[0].placed != null, hit: !!r.picks[0].placed, won: !!r.picks[0].won });   /* no result for our pick (scratched) = not counted, as on the Races page */
+        rows.push({ name: r.picks[0].name, where: r.track + " R" + r.race, start: r.start, done: !!r.result && r.picks[0].placed != null, scr: !!r.result && r.picks[0].placed == null, hit: !!r.picks[0].placed, won: !!r.picks[0].won });   /* no result for our pick (scratched) = not counted, as on the Races page */
       });
     }
     return rows;
   }
 
-  function rlist(done) {   /* race by race, jump order; the latest 10, then "Show all" (first look r2) */
-    var li = function (x, i) { return '<li class="' + (x.won ? "w" : x.hit ? "up" : "dn") + (i >= done.length - 10 || !x.hit ? "" : " dh-old") + '"><i></i><b>' + esc(x.name) + "</b><span>" + esc(x.where) + ", " + time(x.start) + '</span><em>' + (x.won ? "Won" : x.hit ? "Placed" : "Missed") + "</em></li>"; };
+  function rlist(done) {
+    var fewMiss = done.filter(function (x) { return !x.hit; }).length <= 3;   /* a few misses stay in view; a long run of them does not crowd out the wins */   /* race by race, jump order; the latest 10, then "Show all" (first look r2) */
+    var li = function (x, i) { return '<li class="' + (x.won ? "w" : x.hit ? "up" : "dn") + (i >= done.length - 10 || (!x.hit && fewMiss) ? "" : " dh-old") + '"><i></i><b>' + esc(x.name) + "</b><span>" + esc(x.where) + ", " + time(x.start) + '</span><em>' + (x.won ? "Won" : x.hit ? "Placed" : "Missed") + "</em></li>"; };
     if (!done.length) return "";
     return '<ul class="dh-rr' + (done.length > 10 ? " dh-cut" : "") + '">' + done.map(li).join("") + "</ul>" + (done.length > 10 ? '<button type="button" class="dh-all">Show all ' + done.length + "</button>" : "");
   }
@@ -99,7 +100,7 @@
     if (dog ? !(D && D.races) : !(R && R.races)) return "";
     rows.sort(function (a, b) { return a.start - b.start; });
     var done = rows.filter(function (x) { return x.done; }), hit = done.filter(function (x) { return x.hit; }), miss = done.length - hit.length;
-    var to = rows.filter(function (x) { return !x.done; }), wait = to.filter(function (x) { return x.start <= now; }).length, nx = to.filter(function (x) { return x.start > now; })[0];
+    var scr = rows.filter(function (x) { return x.scr; }).length, to = rows.filter(function (x) { return !x.done && !x.scr; }), wait = to.filter(function (x) { return x.start <= now; }).length, nx = to.filter(function (x) { return x.start > now; })[0];
     var pc = done.length ? Math.round(100 * hit.length / done.length) : 0, C = 2 * Math.PI * 52, la = done.length ? C * hit.length / done.length : 0;
     var ring = '<svg viewBox="0 0 128 128" width="112" height="112" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke-width="14" class="r0"/>' +
       (done.length ? '<circle cx="64" cy="64" r="52" fill="none" stroke-width="14" class="r1" stroke-dasharray="' + la.toFixed(1) + " " + (C - la).toFixed(1) + '" transform="rotate(-90 64 64)"/>' +
@@ -113,8 +114,8 @@
     return '<section class="dh-card dh-mv"><h3>How today\'s ' + (dog ? "dog" : "horse") + " picks are going</h3>" +
       '<div class="dh-rg">' + ring + '<ul class="dh-lg"><li><i class="up"></i><b>' + hit.length + '</b> landed (won or placed)</li><li><i class="dn"></i><b>' + miss + "</b> missed</li><li><i class=\"to\"></i><b>" + to.length + "</b> to go</li></ul></div>" +
       (tiles ? '<div class="dh-tiles">' + tiles + '</div><p class="dh-tap" aria-live="polite"></p>' : '<p class="dh-empty">No results yet today.</p>') +
-      (list || nx || wait ? '<details class="dh-more" data-k="d"><summary>More detail ↓</summary>' +
-        '<p class="dh-plain">' + (nx ? "Next: " + esc(nx.where) + " at " + time(nx.start) + ", " + esc(nx.name) + ". " : "No more to run today. ") + (wait ? "Waiting on " + pl(wait, "result") + "." : "") + "</p>" +
+      (list || nx || wait ? '<details class="dh-more" data-k="d"><summary><span class="dh-ml">More detail ↓</span><span class="dh-ll">Less detail ↑</span></summary>' +
+        '<p class="dh-plain">' + (nx ? "Next: " + esc(nx.where) + " at " + time(nx.start) + ", " + esc(nx.name) + ". " : "No more to run today. ") + (wait ? "Waiting on " + pl(wait, "result") + ". " : "") + (scr ? pl(scr, "pick") + " scratched, not counted." : "") + "</p>" +
         list + "</details>" : "") + "</section>";
   }
 
@@ -179,13 +180,16 @@
     return row(code === "dogs" ? "dog-picks" : "horse-picks") + hero(code, M) + '<div class="dh-wrap">' + body + '<p class="dh-how">Paper only, not betting advice. 18+. Figures update through the day.</p></div>';
   }
 
+  var TLOPEN = false;
+  document.addEventListener("toggle", function (e) { if (e.target.classList && e.target.classList.contains("dh-tl")) TLOPEN = e.target.open; }, true);
+  setInterval(function () { if (isToday(location.hash.slice(1))) todayList(); }, 1500);   /* the app redraws and moves the card every 2 min */
   function todayList() {   /* Today's card: the same race-by-race list, misses in red (Ryan 12 Dec: "then down more show more deatils about each") */
     var c = document.querySelector(".gl-mv"); if (!c || !ready || !D) return;
     var done = picks("dogs").filter(function (x) { return x.done; }).sort(function (a, b) { return a.start - b.start; });
     var h = c.querySelector("h4"); if (h && !/dog/.test(h.textContent)) h.textContent = "How today's dog picks are going";
-    var html = '<details class="dh-more dh-tl"><summary>More detail ↓</summary>' + (rlist(done) || '<p class="dh-empty">No results yet today.</p>') + "</details>", old = c.querySelector(".dh-tl");
+    var html = '<details class="dh-more dh-tl"><summary><span class="dh-ml">More detail ↓</span><span class="dh-ll">Less detail ↑</span></summary>' + (rlist(done) || '<p class="dh-empty">No results yet today.</p>') + "</details>", old = c.querySelector(".dh-tl");
     if (old && old.getAttribute("data-n") === String(done.length)) return;
-    var open = old && old.open; if (old) old.remove();
+    var open = TLOPEN; if (old) old.remove();
     c.insertAdjacentHTML("beforeend", html); var n = c.querySelector(".dh-tl"); n.setAttribute("data-n", done.length); if (open) n.open = true;
   }
 
@@ -231,6 +235,10 @@
     }).observe(p, { childList: true });
     document.addEventListener("toggle", function () { if (PAGES[hash()]) OPEN[hash()] = keepOpen(p); }, true);
     window.addEventListener("scroll", function () { if (PAGES[hash()] && p.querySelector(":scope > .dh-row")) LASTY[hash()] = window.scrollY; }, { passive: true });
+    document.addEventListener("click", function (e) {   /* Today tab: use the site's own Today button, the router skips #tonight from these pages (Ryan 12 Dec 7:17 pm) */
+      var g = e.target.closest && e.target.closest('.dh-tab[href="#tonight"]'), b = g && document.querySelector('[data-go="tonight"]');
+      if (b) { e.preventDefault(); b.click(); setTimeout(function () { scrollTo(0, 0); }, 50); }
+    }, true);
     document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest(".dh-all"); if (a) { var u = a.previousElementSibling; u.classList.toggle("dh-cut"); a.textContent = u.classList.contains("dh-cut") ? "Show all " + u.children.length : "Show fewer"; } });
     document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".dh-t"); if (!b) return; var c = b.closest(".dh-mv"), o = c && c.querySelector(".dh-tap"); if (o) o.textContent = b.getAttribute("aria-label"); });
     window.addEventListener("hashchange", function () { sig = ""; setTimeout(function () { draw(true); }, 60); });
