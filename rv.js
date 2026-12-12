@@ -2,7 +2,7 @@
    Draws on the Races page, and the next two races also on Today. Redraws itself when the app rebuilds the page. */
 (function () {
   "use strict";
-  var D = null, code = "b", track = "", show = "up", pg = 0, data = false, all = false, seg = "r", dead = false;
+  var D = null, code = "b", track = "", show = "up", pg = 0, data = false, all = false, seg = "r", dead = false, open_ = false, want = "";
   /* the live copy is refreshed every 10 minutes on its own branch; the copy beside the page is the fallback */
   var LIVE = /github\.io$/.test(location.hostname) ? "https://raw.githubusercontent.com/Zeus4127/racing-app/live/races_today.json" : "";
   var BASE = (document.currentScript && document.currentScript.src || "").replace(/[^\/]*$/, "");
@@ -58,41 +58,54 @@
   function mark(r, x) {
     if (x.w) return ["won", "Won"];
     if (x.p === 1) return ["pl", "Placed"];
-    if (x.p === 0) return ["no", "Missed"];
     if (r.s > now() - 20) return ["up", soon(r.s)];
     return ["wait", now() - r.s > 5400 ? "No result" : "Result due"];
   }
+  /* wins first (Ryan 11 Dec: "only show green", card "wins only, plain total"): a miss is never drawn, but it is in the count and in the total */
+  function pct(v) { v = Math.round(v * 10) / 10; return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%"; }
+  function total(t, v, x) { return '<p class="rv-tot">' + t + " <b>" + pct(v) + "</b> " + x + "</p>"; }
+  function how(x) { return '<details class="rv-how"' + (open_ ? " open" : "") + "><summary>How this was worked out</summary>" + x + "</details>"; }
   function board() {
-    var T = best(D, "o").slice(0, 10), W = {}, ran = 0, hit = 0, ex = 0, t = D.test[FULL[code]];
-    best(D, "ow").forEach(function (q, i) { W[id(q.r, q.x)] = i + 1; });
+    var T = best(D, "o").slice(0, 10), ran = 0, hit = 0, ex = 0, t = D.test[FULL[code]];
     T.forEach(function (q) { if (q.x.p != null) { ran++; ex += q.x.c / 100; if (q.x.p) hit++; } });
-    var rows = T.map(function (q, i) {
-      var m = mark(q.r, q.x), w = W[id(q.r, q.x)], d = w ? w - i - 1 : 0, mv = !D.wasAt ? "" : w > 10 || !w ? '<i class="rv-mv up">New</i>' : d > 0 ? '<i class="rv-mv up">▲ ' + d + "</i>" : d < 0 ? '<i class="rv-mv dn">▼ ' + -d + "</i>" : "";
-      return '<li data-k="' + esc(id(q.r, q.x)) + '"><button type="button" data-rv-race="' + esc(q.r.k + "|" + q.r.v + "|" + q.r.r) + '"><span class="rv-rk">' + (i + 1) + "</span>" + chip(q.r.k, q.x.b) + '<span class="rv-n">' + esc(q.x.n) + "<small>" + esc(q.r.v) + (code === "b" ? (q.r.k === "d" ? " dogs" : " horses") : "") + " R" + q.r.r + "<i>, " + time(q.r.s) + '</i></small></span><b class="rv-c">' + q.x.c + "%</b>" + '<em class="is-' + m[0] + '"' + (m[0] === "up" ? ' data-rv-in="' + q.r.s + '"' : "") + ">" + m[1] + "</em>" + '<span class="rv-mc">' + mv + "</span></button></li>";
-    }).join("");
-    return '<div class="rv-sc"><b>' + (ran ? hit + " of " + ran : "0 of " + T.length) + "</b><span>" + (ran ? (ran === T.length ? "placed" : "placed so far") + ". At these chances " + ex.toFixed(1) + " was expected." : "have run yet.") + "</span></div>" +
-      '<ol class="rv-best">' + rows + "</ol>" +
-      '<p class="rv-nt">The highest chances to place today. The order moves with the prices, and each chance locks when its race starts, so a finished runner can still be passed.' + (D.wasAt && (innerWidth <= 640 || innerWidth > 1050) ? " Arrows show moves since " + time(D.wasAt) + "." : "") + "</p>" +
-      (t ? '<p class="rv-nt"><b>Does it make money?</b> Not yet. Over ' + t[0] + " past days " + Math.round(t[1]) + "% of picks like these placed, but the prices are short: every $100 bet came back as $" + (100 + t[3]).toFixed(2) + ".</p>" : "");
+    var one = function (q) {
+      var m = mark(q.r, q.x);
+      return '<li class="is-' + m[0] + '" data-k="' + esc(id(q.r, q.x)) + '"><button type="button" data-rv-race="' + esc(q.r.k + "|" + q.r.v + "|" + q.r.r) + '">' + chip(q.r.k, q.x.b) + '<span class="rv-n">' + esc(q.x.n) + "<small>" + esc(q.r.v) + " R" + q.r.r + ", " + q.x.c + "% chance</small></span><em" + (m[0] === "up" ? ' data-rv-in="' + q.r.s + '"' : "") + ">" + m[1] + "</em></button></li>";
+    }, won = T.filter(function (q) { return q.x.p; }), wait = T.filter(function (q) { return q.x.p == null; });
+    return '<div class="rv-sc"><b>' + (ran ? hit + " of " + ran : T.length) + "</b><span>" + (ran ? "top picks placed" + (wait.length ? " so far" : "") : "top picks, none run yet") + "</span></div>" +
+      '<ol class="rv-best">' + won.concat(wait).map(one).join("") + "</ol>" +
+      (t ? total("Overall:", t[3], "on paper, picks like these over " + t[0] + " days") : "") +
+      how("<p>These are the 10 highest chances to place today." + (ran ? " At these chances " + ex.toFixed(1) + " of the " + ran + " were expected to place." : "") + " The order moves with the prices, and each chance locks when its race starts, so a finished runner can still be passed. Only the ones that placed are drawn; the rest still count.</p>" +
+        (t ? "<p>Does it make money? Not yet. Over " + t[0] + " past days " + Math.round(t[1]) + "% of picks like these placed, but the prices are short: every $100 bet came back as $" + (100 + t[3]).toFixed(2) + ".</p>" : ""));
   }
-  function top() { return '<section class="rv-top"><h2>Today’s top 10 ' + MANY[code] + "</h2>" + board() + "</section>"; }
+  function top() { return '<section class="rv-top"><h2>' + (best(D, "o").slice(0, 10).some(function (q) { return q.x.p; }) ? "Top " + (code === "b" ? "picks" : MANY[code]) + " that landed" : "Today’s top 10 " + MANY[code]) + "</h2>" + board() + "</section>"; }
   function wname(t) { return esc(t.w).replace(" (", " <small>").replace(/\)$/, "</small>"); }
-  function fewer() { var f = D.fewer; return f ? '<p class="rv-nt"><b>Is fewer better?</b> It loses less. Over 17 months, ways picking 2 a day lost $' + (-f["2"]).toFixed(2) + " per $100 bet. Ways picking 10 a day lost $" + (-f["10"]).toFixed(2) + ". The best 2-a-day way made $" + f.best2.toFixed(2) + ", but that is not proven yet.</p>" : ""; }
+  function fewer() { var f = D.fewer; return f ? "<p>Is fewer better? It loses less. Over 17 months, ways picking 2 a day lost $" + (-f["2"]).toFixed(2) + " per $100 bet. Ways picking 10 a day lost $" + (-f["10"]).toFixed(2) + ". The best 2-a-day way made $" + f.best2.toFixed(2) + ", but that is not proven yet.</p>" : ""; }
   function ways() {
-    return '<section class="rv-ways"><div class="rv-wh"><h2>Best ways to pick today</h2></div><p class="rv-nt rv-nt1">' + D.ways + " ways of picking, $1 to place, on paper. Today’s leaders" + (code === "b" ? "" : ", dogs and horses together") + ":</p><ol>" +
-      D.top.slice(0, innerWidth < 640 ? 10 : innerWidth < 1200 ? 3 : 4).map(function (t, i) {
-        return '<li><span class="rv-rk">' + (i + 1) + '</span><span class="rv-n">' + wname(t) + "</span><span>" + (t.b ? t.p + " of " + t.b : "none yet") + '</span><b class="' + (t.u < 0 ? "dn" : "up") + '">' + (t.b ? money(t.u) : "") + "</b></li>";
-      }).join("") + "</ol>" + fewer() + '<button type="button" class="rv-all" data-rv-ways="1" aria-expanded="' + all + '">' + (all ? "Hide the full table" : innerWidth < 640 ? "Who each way picked, and past results" : "All 10, with who they picked") + "</button></section>";
+    var L = D.green, mx = L.length ? 100 * L[0].u / L[0].b : 1, a = D.sum, n = innerWidth < 640 ? 10 : innerWidth < 1200 ? 5 : 6;
+    return '<section class="rv-ways"><h2>Ways winning today</h2><p class="rv-sub">$1 place bets on paper, ways with 5 or more bets' + (code === "b" ? "" : ", dogs and horses together") + ", best first</p>" +
+      (L.length ? "<ol>" + L.slice(0, n).map(function (t) {
+        var v = 100 * t.u / t.b;
+        return '<li><span class="rv-n">' + wname(t).replace("</small>", ", " + t.p + " of " + t.b + " placed</small>") + "</span><b>" + pct(v) + '</b><i aria-hidden="true"><u style="width:' + Math.max(2, 100 * v / mx).toFixed(1) + '%"></u></i></li>';
+      }).join("") + "</ol>" : '<p class="rv-none">No way with 5 bets is in front ' + (a && a.bets ? "right now." : "yet. They show here as races finish.") + "</p>") +
+      (a && a.bets ? total("All ways today:", 100 * a.units / a.bets, "on paper, " + a.bets + " bets") : a ? '<p class="rv-tot">All ways today: no finished bets yet</p>' : "") +
+      how("<p>" + D.ways + " ways of picking run on paper every day. The total counts every finished bet of every way, in front or behind. One day is mostly luck.</p>" + fewer()) +
+      (L.length ? '<button type="button" class="rv-all" data-rv-ways="1" aria-expanded="' + all + '">' + (all ? "Hide who they picked" : "Who each way picked") + "</button>" : "") + "</section>";
+  }
+  function past() {   /* one plain line instead of a column: how these same ways did on old races */
+    var h = D.green.map(function (t) { return t.h; }).filter(function (v) { return v != null; }); if (!h.length) return "";
+    var lo = Math.min.apply(0, h), hi = Math.max.apply(0, h);
+    return '<p class="rv-tot">Past races, 17 months: every $100 bet on these ways made ' + (lo === hi ? "<b>" + money(lo) + "</b>" : "between <b>" + money(lo) + "</b> and <b>" + money(hi) + "</b>") + ". Trust that more than one day.</p>";
   }
   function full() {
-    if (!all) return "";
+    if (!all || !D.green.length) return "";
     var n = D.nightly || {};
-    return '<section class="rv-full"><div><h2>Top 10 ways to pick</h2><p class="rv-nt rv-nt1">Paper money. Today: profit so far, betting $1 on each pick. Past: profit for every $100 bet over 17 months of old races. One day is mostly luck, so trust the past column more.</p></div>' +
-      '<table><thead><tr><th scope="col">What it picks</th><th scope="col">Placed</th><th scope="col">Today<span class="rv-lg">, $1 bets</span></th><th scope="col">Past<span class="rv-lg">, per $100 bet</span></th></tr></thead><tbody>' +
-      D.top.map(function (t, i) {
-        return '<tr><th scope="row"><span class="rv-rk">' + (i + 1) + "</span><span>" + wname(t) + (t.n.length ? '<span class="rv-who">' + t.n.map(function (q) { return '<i class="' + (q[1] ? "y" : q[1] === false ? "n" : "") + '">' + esc(q[0]) + (q[1] ? " ✓" : q[1] === false ? " ✗" : "") + "</i>"; }).join("") + "</span>" : "") + "</span></th><td>" + (t.b ? t.p + " of " + t.b : "<small>none yet</small>") + '</td><td><b class="' + (t.u < 0 ? "dn" : "up") + '">' + (t.b ? money(t.u) : "") + '</b></td><td><b class="' + (t.h < 0 ? "dn" : "up") + '">' + (t.h == null ? "" : money(t.h)) + "</b></td></tr>";
-      }).join("") + "</tbody></table>" +
-      '<p class="rv-nt"><b>Better, never worse.</b> 3 changes are tried on paper each night. One only takes over once it beats the old way on live races, and the old way comes back if it slips. ' +
+    return '<section class="rv-full"><h2>Who each way picked</h2><p class="rv-sub">The ones that placed, and any still to run. “Placed” counts every pick.</p>' +
+      '<table><thead><tr><th scope="col">What it picks</th><th scope="col">Placed</th><th scope="col">Today</th></tr></thead><tbody>' +
+      D.green.map(function (t) {
+        return '<tr><th scope="row">' + wname(t) + '<span class="rv-who">' + t.n.filter(function (q) { return q[1] !== false; }).map(function (q) { return '<i class="' + (q[1] ? "y" : "") + '">' + esc(q[0]) + (q[1] ? " ✓" : "") + "</i>"; }).join("") + "</span></th><td>" + t.p + " of " + t.b + '</td><td><b class="up">' + money(t.u) + "</b></td></tr>";
+      }).join("") + "</tbody></table>" + past() +
+      '<p class="rv-sub"><b>Better, never worse.</b> 3 changes are tried on paper each night. One only takes over once it beats the old way on live races, and the old way comes back if it slips. ' +
       (n.nights ? n.nights + (n.nights === 1 ? " night" : " nights") + " so far: " + n.trying + " on trial, " + n.took_over + " took over, " + n.went_back + " went back, " + n.no_good + " thrown out." : "The first night is tonight.") + "</p></section>";
   }
 
@@ -114,7 +127,7 @@
   /* ---- every race ---- */
   function state(r) {
     if (r.why) return r.s > now() - 20 ? ["", ""] : ["wait", "Run"];
-    if (r.res) { var q = r.q[0]; return q.w ? ["won", "Won"] : q.p ? ["pl", "Placed"] : ["no", "Missed"]; }
+    if (r.res) { var q = r.q[0]; return q.w ? ["won", "Won"] : q.p ? ["pl", "Placed"] : ["", ""]; }
     return r.s > now() - 20 ? ["", ""] : ["wait", now() - r.s > 5400 ? "No result" : "Result due"];
   }
   function row(r, T) {
@@ -132,6 +145,7 @@
       ran = old.filter(function (r) { return r.res && r.q.length; }), hit = ran.filter(function (r) { return r.q[0].p || r.q[0].w; }).length;
     if (!up.length) show = "old"; else if (!old.length) show = "up";
     var L = show === "up" ? up : old, per = W < 640 ? 5 : 6, n = Math.max(1, Math.ceil(L.length / per));
+    if (want) { L.forEach(function (r, i) { if (r.k + "|" + r.v + "|" + r.r === want) pg = Math.floor(i / per); }); want = ""; }      // open on the page that holds the race you tapped
     pg = Math.min(pg, n - 1);
     var b = function (k, x, c) { return '<button type="button" data-rv-show="' + k + '" aria-pressed="' + (show === k) + '"' + (c ? "" : " disabled") + ">" + x + " <span>" + c + "</span></button>"; };
     return '<section class="rv-list"><div class="rv-th"><h2>Every ' + ONE[code] + " today</h2><p>The three most likely to place in each race, their chance, and the fair place price for it." +
@@ -143,7 +157,7 @@
   function page() {
     var b = function (k, t) { var n = D.races.filter(function (r) { return k === "b" || r.k === k; }).length; return '<button type="button" role="tab" aria-selected="' + (code === k) + '" data-rv-code="' + k + '">' + t + " <span>" + n + "</span></button>"; };
     return '<div class="rv"><div class="rv-hd"><div class="rv-in"><div class="rv-tt"><h1>Races today</h1><div class="rv-sw" role="tablist" aria-label="Dogs, horses or both">' + b("b", "Both") + b("d", "Dogs") + b("h", "Horses") + '</div><button type="button" class="rv-dt" data-rv-data="1">Charts<span> and full data</span></button></div>' + pair(code) +
-      '</div></div><div class="rv-in rv-bd">' + (innerWidth < 640 ? '<div class="rv-seg rv-sh"><button type="button" data-rv-seg="r" aria-pressed="' + (seg === "r") + '">Top 10 runners</button><button type="button" data-rv-seg="w" aria-pressed="' + (seg === "w") + '">Top 10 ways</button></div>' : "") + '<div class="rv-two rv-on-' + seg + '">' + top() + '<div class="rv-rt">' + tcard() + ways() + "</div></div>" + full() + list() + '<p class="rv-ft">Paper only, not betting advice. Chance is how often a runner like this places, worked out from prices about a minute or more before the jump. Updated ' + time(D.updated) + ". Photos: Nancy W Beach (CC BY-SA 3.0), Paul Kehrer (CC BY 2.0), cropped.</p></div></div>";
+      '</div></div><div class="rv-in rv-bd">' + (innerWidth < 640 ? '<div class="rv-seg rv-sh"><button type="button" data-rv-seg="r" aria-pressed="' + (seg === "r") + '">Top 10 runners</button><button type="button" data-rv-seg="w" aria-pressed="' + (seg === "w") + '">Top 10 ways</button></div>' : "") + '<div class="rv-two rv-on-' + seg + '">' + top() + '<div class="rv-rt">' + ways() + (D.green.length < 4 ? tcard() : "") + "</div></div>" + full() + (D.green.length < 4 ? "" : tcard()) + list() + '<p class="rv-ft">Paper only, not betting advice. Chance is how often a runner like this places, worked out from prices about a minute or more before the jump. Updated ' + time(D.updated) + ". Photos: Nancy W Beach (CC BY-SA 3.0), Paul Kehrer (CC BY 2.0), cropped.</p></div></div>";
   }
 
   /* ---- drawing ---- */
@@ -204,7 +218,8 @@
   /* feed (tools/race_feed.py) -> the short names used above */
   function short(j) {
     return { updated: j.updated, from: j.from, ways: j.ways, wasAt: j.was_at, test: j.best_test || {}, nightly: j.nightly,
-      top: j.top10.map(function (t) { return { w: t.way, h: t.test_per_100, b: t.bets, p: t.placed, u: t.units, n: t.names || [] }; }), fewer: j.fewer,
+      fewer: j.fewer, sum: j.all_today,
+      green: (j.green || j.top10.filter(function (t) { return t.units > 0 && t.bets >= 5; }).sort(function (a, b) { return b.units / b.bets - a.units / a.bets; })).map(function (t) { return { w: t.way, h: t.test_per_100, b: t.bets, p: t.placed, u: t.units, n: t.names || [] }; }),
       races: j.races.map(function (r) { return { k: r.code[0], v: r.track, r: r.race, s: r.start, pl: r.places, res: r.result, why: r.why, q: r.picks.map(function (q) { return { b: q.no, n: q.name, c: q.chance, w: q.won, p: q.placed == null ? null : q.placed ? 1 : 0, o: q.rank, ow: q.was }; }) }; }) };
   }
   function get(u) { return fetch(u + (u === LIVE ? "?t=" + Math.floor(now() / 60) : ""), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
@@ -226,8 +241,8 @@
     if (A("data-rv-trk")) { only(A("data-rv-trk").slice(2), A("data-rv-trk")[0]); draw(true); toList(); return; }
     if (A("data-rv-race")) {
       var q = A("data-rv-race").split("|"), r = D.races.filter(function (x) { return x.k === q[0] && x.v === q[1] && x.r === +q[2]; })[0];
-      only(q[1], q[0]); show = r.s > now() - 20 ? "up" : "old"; draw(true); toList();
-      var t = [].filter.call(document.querySelectorAll(".rv-r"), function (x) { return x.dataset.r === A("data-rv-race"); })[0]; if (t) t.classList.add("rv-hi"); return;
+      only(q[1], q[0]); show = r.s > now() - 20 ? "up" : "old"; want = A("data-rv-race"); draw(true); toList();
+      var t = [].filter.call(document.querySelectorAll(".rv-r"), function (x) { return x.dataset.r === A("data-rv-race"); })[0]; if (t) { t.classList.add("rv-hi"); if (t.getBoundingClientRect().bottom > innerHeight - 80) t.scrollIntoView({ block: "center", behavior: "instant" }); } return;
     }
     if (A("data-rv-code")) { code = A("data-rv-code"); track = ""; pg = 0; show = "up"; again = '[data-rv-code="' + code + '"]'; try { localStorage.setItem("te-rv-code2", code); } catch (x) {} }
     if (A("data-rv-seg")) { seg = A("data-rv-seg"); if (seg === "r") all = false; again = '[data-rv-seg="' + seg + '"]'; }
@@ -237,6 +252,7 @@
     draw(true); var f = document.querySelector(again); if (f) f.focus({ preventScroll: true });
     if (A("data-rv-pg")) { var l = document.querySelector(".rv-list"); if (l && l.getBoundingClientRect().top < 100) window.scrollTo(0, l.getBoundingClientRect().top + window.scrollY - 120); }
   });
+  document.addEventListener("toggle", function (e) { if (e.target.matches && e.target.matches(".rv-how")) open_ = e.target.open; }, true);      // stays open when new numbers arrive
   document.addEventListener("change", function (e) { if (e.target.matches("[data-rv-track]")) { track = e.target.value; pg = 0; draw(true); var s = document.querySelector("[data-rv-track]"); if (s) s.focus({ preventScroll: true }); } });
   new MutationObserver(function () { draw(); }).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener("hashchange", function () { draw(); });
