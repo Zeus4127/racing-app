@@ -323,11 +323,11 @@
   "luck_target": 3.5,
   "pct_to_proof": 69,
   "test_bets": 875,
-  "paper_bets": 4,
-  "paper_roi_pct": 4.7,
-  "est_days_to_proof": 575,
-  "est_date": "2028-07-11",
+  "paper_bets": 5,
+  "paper_roi_pct": 4.3,
+  "est_days_to_proof": 572,
+  "est_date": "2028-07-08",
   "status": "not yet",
-  "updated": "2026-12-14T21:07"
+  "updated": "2026-12-14T22:07"
  }
 }
