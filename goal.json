@@ -343,9 +343,9 @@
   "test_bets": 875,
   "paper_bets": 6,
   "paper_roi_pct": 6.6,
-  "est_days_to_proof": 556,
-  "est_date": "2028-06-23",
+  "est_days_to_proof": 557,
+  "est_date": "2028-06-25",
   "status": "not yet",
-  "updated": "2026-12-15T23:57"
+  "updated": "2026-12-16T00:07"
  }
 }
