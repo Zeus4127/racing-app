@@ -22,7 +22,7 @@
   function left(s) { var n = Math.ceil((s - Date.now() / 1000) / 60); return n <= 0 ? "now" : n < 60 ? "in " + n + " min" : "in " + Math.floor(n / 60) + " h " + (n % 60) + " min"; }
 
   function load() {
-    return Promise.all([get(BASE + "code_pages.json"), (LIVE ? get(LIVE).then(function (x) { return x || get(BASE + "races_today.json"); }) : get(BASE + "races_today.json")),
+    return Promise.all([get(BASE + "code_pages.json"), Promise.all([get(BASE + "races_today.json"), LIVE ? get(LIVE) : null]).then(function (q) { return q[1] && (!q[0] || q[1].updated > q[0].updated) ? q[1] : q[0]; })   /* the newer of the two, so a stopped feed never shows an old day */,
       get(BASE + "goal.json"), get(BASE + "day_report.json")])
       .then(function (a) { C = a[0]; R = a[1]; G = a[2]; D = a[3]; ready = true; });
   }
