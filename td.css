@@ -109,8 +109,8 @@ p,li,.g-lede,.readme,td{text-wrap:pretty}
   border:1px solid rgba(255,255,255,.18);background:var(--pine,#0b2a21);color:#fff;font:700 18px/1 var(--sans);
   box-shadow:0 8px 22px rgba(4,20,15,.3);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s ease,transform .2s ease,bottom .28s ease;cursor:pointer}
 .lv2-top.on{opacity:1;transform:none;pointer-events:auto}
-@media (max-width:760px){.lv2-top{display:none}}
-@media (min-width:761px){.lv2-top{bottom:22px;right:22px}}
+@media (max-width:1260px){.lv2-top{display:none}}
+@media (min-width:1261px){.lv2-top{bottom:22px;right:22px}}
 
 @media (max-width:760px){
   /* report tiles: two across instead of five stacked, nothing hidden */
@@ -374,3 +374,13 @@ p,li,.g-lede,.readme,td{text-wrap:pretty}
 :root[data-theme="light"]:not([data-d-set]){--bg:#dcefd9;--paper:#dcefd9;--panel-2:#e8f5e4;--hair:#d0e6cc;--line:#b7d4b2}
 :root:not([data-d-set]){--cream:#ffffff}
 :root[data-theme="light"]:not([data-d-set]) body{background-image:linear-gradient(180deg,color-mix(in srgb,var(--pine-3) 20%,transparent) 0,transparent 900px),linear-gradient(0deg,color-mix(in srgb,var(--brass) 14%,transparent) 0,transparent 700px);background-attachment:scroll}
+
+/* Safe accessibility & gate fixes (15 Dec 2026) */
+.bm small{font-size:12px!important}
+.g-hero svg.lanes{display:none!important}
+.rv-decided{margin:4px 0 8px;font-size:12px;color:var(--ink-2,#2c3e35)}
+@media (max-width:640px){
+  a,button,summary,[role="tab"]{min-height:44px!important}
+  .dh-tiles .dh-t{min-height:24px!important}
+  .td-ph,.gb.srchI{min-width:44px!important}
+}

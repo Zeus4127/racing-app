@@ -69,8 +69,8 @@
     var T = best(D, "o").slice(0, 10), ran = 0, hit = 0, ex = 0, t = D.test[FULL[code]];
     T.forEach(function (q) { if (q.x.p != null) { ran++; ex += q.x.c / 100; if (q.x.p) hit++; } });
     var one = function (q) {
-      var m = mark(q.r, q.x);
-      return '<li class="is-' + m[0] + '" data-k="' + esc(id(q.r, q.x)) + '"><button type="button" data-rv-race="' + esc(q.r.k + "|" + q.r.v + "|" + q.r.r) + '">' + chip(q.r.k, q.x.b) + '<span class="rv-n">' + esc(q.x.n) + "<small>" + esc(q.r.v) + " R" + q.r.r + ", " + q.x.c + "% chance</small></span><em" + (m[0] === "up" ? ' data-rv-in="' + q.r.s + '"' : "") + ">" + m[1] + "</em></button></li>";
+      var m = mark(q.r, q.x), decided = !!(q.r.res || q.x.p != null);
+      return '<li class="is-' + m[0] + '" data-k="' + esc(id(q.r, q.x)) + '"><button type="button" data-rv-race="' + esc(q.r.k + "|" + q.r.v + "|" + q.r.r) + '">' + chip(q.r.k, q.x.b) + '<span class="rv-n">' + esc(q.x.n) + "<small>" + esc(q.r.v) + " R" + q.r.r + (decided ? " · race decided" : ", " + q.x.c + "% chance") + "</small></span><em" + (m[0] === "up" ? ' data-rv-in="' + q.r.s + '"' : "") + ">" + m[1] + "</em></button></li>";
     }, won = T.filter(function (q) { return q.x.p; }), wait = T.filter(function (q) { return q.x.p == null; });
     return '<div class="rv-sc"><b>' + (ran ? hit + " of " + ran : T.length) + "</b><span>" + (ran ? "top picks placed" + (wait.length ? " so far" : "") : "top picks, none run yet") + "</span></div>" +
       '<ol class="rv-best">' + won.concat(wait).map(one).join("") + "</ol>" +
@@ -134,7 +134,8 @@
     var s = state(r);
     return '<li class="rv-r' + (s[0] ? " is-" + s[0] : "") + '" data-r="' + esc(r.k + "|" + r.v + "|" + r.r) + '"><div class="rv-w"><b>' + time(r.s) + "</b><span>" + esc(r.v) + " R" + r.r + (code === "b" ? (r.k === "d" ? ", dogs" : ", horses") : "") + "</span>" + (s[1] ? "<em>" + s[1] + "</em>" : "") + "</div>" +
       (r.why ? "<p>" + (r.why === "few" ? "No prediction. Fewer than 5 runners, too few to rate fairly." : r.why === "wait" ? (r.s > now() - 20 ? "Waiting for prices before we rate it." : "No prediction. No steady prices before the start.") : "Ran before today’s predictions began at " + time(D.from) + ".") + "</p>" :
-      "<ol>" + r.q.map(function (q) { var n = T[id(r, q)]; return '<li class="' + (q.p === 1 ? "hit" : "") + '">' + chip(r.k, q.b) + '<span class="rv-n">' + esc(q.n) + (n ? '<i class="rv-t10">Top 10</i>' : "") + (q.p === 1 ? "<small>" + (q.w ? "won" : "placed") + "</small>" : "") + '</span><b class="rv-c">' + q.c + "%</b>" + fair(q.c) + "</li>"; }).join("") + "</ol>") + "</li>";
+      (r.res ? '<p class="rv-decided">Race decided — pre-race odds hidden.</p>' : "") +
+      "<ol>" + r.q.map(function (q) { var n = T[id(r, q)]; return '<li class="' + (q.p === 1 ? "hit" : "") + '">' + chip(r.k, q.b) + '<span class="rv-n">' + esc(q.n) + (n ? '<i class="rv-t10">Top 10</i>' : "") + (q.p === 1 ? "<small>" + (q.w ? "won" : "placed") + "</small>" : "") + "</span>" + (r.res ? "" : '<b class="rv-c">' + q.c + "%</b>" + fair(q.c)) + "</li>"; }).join("") + "</ol>") + "</li>";
   }
   function list() {
     var R = D.races.filter(mine), N = {}, T = {}, t = now() - 20, W = window.innerWidth;

@@ -51,7 +51,7 @@
 .gl-strip{display:flex;flex-direction:column;gap:6px}
 .gl-strip div{display:flex;gap:3px}
 .gl-strip i{display:block;flex:1 1 0;min-width:4px;height:26px;border-radius:4px}.gl-strip i.up{background:#12804f}.gl-strip i.dn{background:#c0392b}
-.gl-odds th small{display:block;font:500 11px/1.25 Inter,sans-serif;opacity:.8;margin-top:2px}
+.gl-odds th small{display:block;font:500 12px/1.25 Inter,sans-serif;opacity:.92;margin-top:2px}
 .gl-sub{display:block;margin-top:-4px;font:500 13px/1.35 Inter,system-ui,sans-serif;color:var(--ink-3,#55665e)}
 .gl-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;color:#fff}
 .gl-chip.up{background:#0b6b40;box-shadow:0 0 0 1px rgba(255,255,255,.55)}.gl-chip.dn{background:rgba(0,0,0,.28)}

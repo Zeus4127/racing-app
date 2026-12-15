@@ -182,17 +182,22 @@
     return row(code === "dogs" ? "dog-picks" : "horse-picks") + hero(code, M) + '<div class="dh-wrap">' + body + '<p class="dh-how">Paper only, not betting advice. 18+. Figures update through the day.</p></div>';
   }
 
-  var TLOPEN = false;
+  var TLOPEN = false, BUSY = false;
   document.addEventListener("toggle", function (e) { if (e.target.classList && e.target.classList.contains("dh-tl")) TLOPEN = e.target.open; }, true);
-  setInterval(function () { if (isToday(location.hash.slice(1))) todayList(); }, 1500);   /* the app redraws and moves the card every 2 min */
+  setInterval(function () { if (isToday(location.hash.slice(1))) todayList(); }, 5000);   /* safety net; MutationObserver below handles 2-min redraws before paint */
   function todayList() {   /* Today's card: the same race-by-race list, misses in red (Ryan 12 Dec: "then down more show more deatils about each") */
     var c = document.querySelector(".gl-mv"); if (!c || !ready || !D) return;
     var done = picks("dogs").filter(function (x) { return x.done; }).sort(function (a, b) { return a.start - b.start; });
     var h = c.querySelector("h4"); if (h && !/dog/.test(h.textContent)) h.textContent = "How today's dog picks are going";
-    var html = '<details class="dh-more dh-tl"><summary><span class="dh-ml">More detail ↓</span><span class="dh-ll">Less detail ↑</span></summary>' + (rlist(done) || '<p class="dh-empty">No results yet today.</p>') + "</details>", old = c.querySelector(".dh-tl");
-    if (old && old.getAttribute("data-n") === String(done.length)) return;
-    var open = TLOPEN; if (old) old.remove();
-    c.insertAdjacentHTML("beforeend", html); var n = c.querySelector(".dh-tl"); n.setAttribute("data-n", done.length); if (open) n.open = true;
+    var sigTl = done.length + "|" + (done.length ? done[done.length - 1].name + ":" + (done[done.length - 1].won ? 2 : done[done.length - 1].hit ? 1 : 0) : "");
+    var old = c.querySelector(".dh-tl");
+    if (old && old.getAttribute("data-n") === sigTl) return;
+    var html = '<details class="dh-more dh-tl"><summary><span class="dh-ml">More detail ↓</span><span class="dh-ll">Less detail ↑</span></summary>' + (rlist(done) || '<p class="dh-empty">No results yet today.</p>') + "</details>";
+    BUSY = true;
+    try {
+      var open = TLOPEN; if (old) old.remove();
+      c.insertAdjacentHTML("beforeend", html); var n = c.querySelector(".dh-tl"); n.setAttribute("data-n", sigTl); if (open) n.open = true;
+    } finally { BUSY = false; }
   }
 
   function keepOpen(p) { var o = {}; p.querySelectorAll("details[data-k]").forEach(function (d) { if (d.open) o[d.getAttribute("data-k")] = 1; }); return o; }
@@ -215,10 +220,14 @@
       if (fresh) window.scrollTo(0, 0); else window.scrollTo(0, y);
     } else {
       sig = "";
-      p.classList.remove("dh-on");
-      var old = p.querySelector(":scope > .dh-row");
-      if (isToday(h)) { if (!old) p.insertAdjacentHTML("afterbegin", row(h)); todayList(); }
-      else if (old) old.remove();
+      BUSY = true;
+      try {
+        if (p.classList.contains("dh-on")) p.classList.remove("dh-on");
+        var old = p.querySelector(":scope > .dh-row");
+        if (isToday(h)) { if (!old) p.insertAdjacentHTML("afterbegin", row(h)); }
+        else if (old) old.remove();
+      } finally { BUSY = false; }
+      if (isToday(h)) todayList();
     }
   }
 
@@ -232,9 +241,17 @@
     if (!p) return setTimeout(start, 200);
     var fresh = !!PAGES[hash()];
     new MutationObserver(function () {
-      if (PAGES[hash()] && !p.querySelector(":scope > .dh-row")) { sig = ""; draw(false); }
-      else if (!PAGES[hash()]) draw(false);
-    }).observe(p, { childList: true });
+      if (BUSY) return;
+      var h = hash();
+      if (PAGES[h]) {
+        if (!p.querySelector(":scope > .dh-row")) { sig = ""; BUSY = true; try { draw(false); } finally { BUSY = false; } }
+      } else if (isToday(h)) {
+        if (!p.querySelector(":scope > .dh-row")) { BUSY = true; try { p.insertAdjacentHTML("afterbegin", row(h)); } finally { BUSY = false; } }
+        todayList();
+      } else if (p.classList.contains("dh-on") || p.querySelector(":scope > .dh-row")) {
+        draw(false);
+      }
+    }).observe(p, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     document.addEventListener("toggle", function () { if (PAGES[hash()]) OPEN[hash()] = keepOpen(p); }, true);
     window.addEventListener("scroll", function () { if (PAGES[hash()] && p.querySelector(":scope > .dh-row")) LASTY[hash()] = window.scrollY; }, { passive: true });
     document.addEventListener("click", function (e) {   /* Today tab: use the site's own Today button, the router skips #tonight from these pages (Ryan 12 Dec 7:17 pm) */
@@ -245,10 +262,17 @@
     document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".dh-t"); if (!b) return; var c = b.closest(".dh-mv"), o = c && c.querySelector(".dh-tap"); if (o) o.textContent = b.getAttribute("aria-label"); });
     window.addEventListener("hashchange", function () { sig = ""; setTimeout(function () { draw(true); }, 60); });
     load().then(function () { sig = ""; draw(fresh); fresh = false; });
-    setInterval(function () { load().then(function () { if (PAGES[hash()]) draw(false); }); }, 120000);
+    setInterval(function () { load().then(function () { if (PAGES[hash()]) draw(false); else if (isToday(hash())) todayList(); }); }, 120000);
     draw(fresh);
     top(); window.addEventListener("resize", top); setTimeout(top, 1500);
     var sh = document.querySelector(".shell"); if (sh && window.ResizeObserver) new ResizeObserver(top).observe(sh);   /* the header grows when the dark theme adds its picker */
+    if (window.TrackEdgeApp && typeof window.TrackEdgeApp.openMorningSummary === "function") {
+      var appBody = document.querySelector("#pvApp .pvbody");
+      if (appBody && !document.getElementById("teMorningBtn")) {
+        appBody.insertAdjacentHTML("afterbegin", '<p style="text-align:center;margin:0 0 12px"><button type="button" class="ibtn" id="teMorningBtn">Open 7 am morning summary</button></p>');
+        document.getElementById("teMorningBtn").addEventListener("click", function () { window.TrackEdgeApp.openMorningSummary(); });
+      }
+    }
   }
   start();
 })();
