@@ -381,6 +381,5 @@ p,li,.g-lede,.readme,td{text-wrap:pretty}
 .rv-decided{margin:4px 0 8px;font-size:12px;color:var(--ink-2,#2c3e35)}
 @media (max-width:640px){
   a,button,summary,[role="tab"]{min-height:44px!important}
-  .dh-tiles .dh-t{min-height:24px!important}
   .td-ph,.gb.srchI{min-width:44px!important}
 }

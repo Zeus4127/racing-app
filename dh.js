@@ -88,13 +88,60 @@
     return rows;
   }
 
-  var ALL = {};
+  var ALL = {}, SEL = {};
   function rlist(done) {
     var fewMiss = done.filter(function (x) { return !x.hit; }).length <= 3;   /* a few misses stay in view; a long run of them does not crowd out the wins */   /* race by race, jump order; the latest 10, then "Show all" (first look r2) */
     var li = function (x, i) { return '<li class="' + (x.won ? "w" : x.hit ? "up" : "ms") + (i >= done.length - 10 || (!x.hit && fewMiss) ? "" : " dh-old") + '"><i></i><b>' + esc(x.name) + "</b><span>" + esc(x.where) + ", " + time(x.start) + '</span><em>' + (x.won ? "Won" : x.hit ? "Placed" : "Missed") + "</em></li>"; };
     if (!done.length) return "";
     var all = ALL[isToday(hash()) ? "today" : hash()];   /* "Show all" stays on when the list redraws after a race */
     return (done.length > 1 ? '<p class="dh-first">Latest race first</p>' : "") + '<ul class="dh-rr' + (done.length > 10 ? (all ? " dh-full" : " dh-cut") : "") + '">' + done.map(li).reverse().join("") + "</ul>" + (done.length > 10 ? '<button type="button" class="dh-all">' + (all ? "Show fewer" : "Show all " + done.length) + "</button>" : "");
+  }
+
+  function tileBoard(done, bkey) {
+    if (!done.length) return '<div class="dh-board dh-board-empty" data-bkey="' + esc(bkey) + '" data-total="0"><p class="dh-empty">No results yet today — squares fill in here as each race finishes.</p></div>';
+    var wonN = 0, plcN = 0, bestS = 0, curS = 0;
+    done.forEach(function (x) {
+      if (x.won) wonN++; else if (x.hit) plcN++;
+      if (x.hit) { curS++; if (curS > bestS) bestS = curS; } else curS = 0;
+    });
+    var defIdx = done.length - 1;
+    for (var k = done.length - 1; k >= 0; k--) { if (done[k].won) { defIdx = k; break; } }
+    if (!done[defIdx].won) { for (var k2 = done.length - 1; k2 >= 0; k2--) { if (done[k2].hit) { defIdx = k2; break; } } }
+    var sel = SEL[bkey] != null && SEL[bkey] >= 0 && SEL[bkey] < done.length ? SEL[bkey] : defIdx;
+    var tiles = done.map(function (x, i) {
+      var st = x.won ? "won" : x.hit ? "up" : "dn";
+      var cls = x.won ? "up won" : x.hit ? "up" : "dn";
+      var where = x.where + ", " + time(x.start);
+      var say = "#" + (i + 1) + " " + x.name + " (" + where + "): " + (x.won ? "won 1st" : x.hit ? "placed" : "missed");
+      return '<i class="dh-t ' + cls + (i === sel ? " is-on" : "") + '" tabindex="0" data-i="' + i + '" data-name="' + esc(x.name) + '" data-where="' + esc(where) + '" data-st="' + st + '" title="' + esc(say) + '" aria-label="' + esc(say) + '"></i>';
+    }).join("");
+    var sx = done[sel], sst = sx.won ? "won" : sx.hit ? "up" : "dn", slbl = sx.won ? "Won 1st" : sx.hit ? "Placed" : "Missed";
+    var streakHtml = curS >= 2 ? "Hot streak: " + curS + " in a row" : bestS >= 2 ? "Best run: " + bestS + " in a row" : "";
+    return '<div class="dh-board" data-bkey="' + esc(bkey) + '" data-total="' + done.length + '">' +
+      '<div class="dh-bhead"><span class="dh-bk"><i class="dh-ki won" aria-hidden="true"></i><b>' + wonN + '</b> won 1st</span>' +
+      '<span class="dh-bk"><i class="dh-ki up" aria-hidden="true"></i><b>' + plcN + '</b> placed</span>' +
+      (streakHtml ? '<span class="dh-bst">' + streakHtml + "</span>" : "") + "</div>" +
+      '<div class="dh-tray"><div class="dh-tiles">' + tiles + "</div></div>" +
+      '<div class="dh-spot" aria-live="polite"><div class="dh-sp-info"><div class="dh-sp-top"><span class="dh-sp-num">Race #' + (sel + 1) + " of " + done.length + '</span><em class="' + sst + '">' + slbl + '</em></div><b>' + esc(sx.name) + "</b><small>" + esc(sx.where + ", " + time(sx.start)) + " · tap any square</small></div>" +
+      (done.length > 1 ? '<div class="dh-sp-act"><button type="button" class="dh-step" data-step="-1" aria-label="Previous race square">‹</button><button type="button" class="dh-step" data-step="1" aria-label="Next race square">›</button></div>' : "") +
+      "</div></div>";
+  }
+
+  function pickTile(board, idx) {
+    if (!board) return;
+    var tiles = board.querySelectorAll(".dh-t"), total = tiles.length;
+    if (!total) return;
+    var i = ((idx % total) + total) % total, t = tiles[i];
+    if (!t) return;
+    SEL[board.getAttribute("data-bkey") || "today"] = i;
+    board.querySelectorAll(".dh-t.is-on").forEach(function (el) { el.classList.remove("is-on"); });
+    t.classList.add("is-on");
+    var st = t.getAttribute("data-st") || "up", lbl = st === "won" ? "Won 1st" : st === "up" ? "Placed" : "Missed";
+    var num = board.querySelector(".dh-sp-num"), nm = board.querySelector(".dh-sp-info b"), wh = board.querySelector(".dh-sp-info small"), em = board.querySelector(".dh-sp-top em");
+    if (num) num.textContent = "Race #" + (i + 1) + " of " + total;
+    if (nm) nm.textContent = t.getAttribute("data-name") || "";
+    if (wh) wh.textContent = (t.getAttribute("data-where") || "") + " · tap any square";
+    if (em) { em.className = st; em.textContent = lbl; }
   }
 
   function today(code) {   /* the same card as Today: ring, one tile per race in jump order, red misses (Ryan 12 Dec 5:45 pm and 5:47 pm) */
@@ -108,14 +155,10 @@
       (done.length ? '<circle cx="64" cy="64" r="52" fill="none" stroke-width="14" class="r1" stroke-dasharray="' + la.toFixed(1) + " " + (C - la).toFixed(1) + '" transform="rotate(-90 64 64)"/>' +
         (miss ? '<circle cx="64" cy="64" r="52" fill="none" stroke-width="14" class="r2" stroke-dasharray="' + (C - la).toFixed(1) + " " + la.toFixed(1) + '" stroke-dashoffset="' + (-la).toFixed(1) + '" transform="rotate(-90 64 64)"/>' : "") : "") +
       '<text x="64" y="66" text-anchor="middle" class="t0">' + (done.length ? pc + "%" : "–") + '</text><text x="64" y="86" text-anchor="middle" class="t1">of ' + done.length + " run</text></svg>";
-    var tiles = done.map(function (x) {
-      var k = x.hit ? "up" : "dn", say = x.name + ", " + x.where + " " + time(x.start) + (x.won ? ": won" : x.hit ? ": placed" : ": missed");
-      return '<button type="button" class="dh-t ' + k + '" title="' + esc(say) + '" aria-label="' + esc(say) + '"></button>';
-    }).join("");
     var list = rlist(done);
     return '<section class="dh-card dh-mv"><h3>How today\'s ' + (dog ? "dog" : "horse") + " picks are going</h3>" +
       '<div class="dh-rg">' + ring + '<ul class="dh-lg"><li><i class="up"></i><b>' + hit.length + '</b> landed (won or placed)</li><li><i class="dn"></i><b>' + miss + "</b> missed</li><li><i class=\"to\"></i><b>" + to.length + "</b> to go</li></ul></div>" +
-      (tiles ? '<div class="dh-tiles">' + tiles + '</div><p class="dh-tap" aria-live="polite"></p>' : '<p class="dh-empty">No results yet today.</p>') +
+      tileBoard(done, code) +
       (list || nx || wait ? '<details class="dh-more" data-k="d"><summary><span class="dh-ml">More detail ↓</span><span class="dh-ll">Less detail ↑</span></summary>' +
         '<p class="dh-plain">' + (nx ? "Next: " + esc(nx.where) + " at " + time(nx.start) + ", " + esc(nx.name) + ". " : "No more to run today. ") + (wait ? "Waiting on " + pl(wait, "result") + ". " : "") + (scr ? pl(scr, "pick") + " scratched, not counted." : "") + "</p>" +
         list + "</details>" : "") + "</section>";
@@ -185,18 +228,21 @@
   var TLOPEN = false, BUSY = false;
   document.addEventListener("toggle", function (e) { if (e.target.classList && e.target.classList.contains("dh-tl")) TLOPEN = e.target.open; }, true);
   setInterval(function () { if (isToday(location.hash.slice(1))) todayList(); }, 5000);   /* safety net; MutationObserver below handles 2-min redraws before paint */
-  function todayList() {   /* Today's card: the same race-by-race list, misses in red (Ryan 12 Dec: "then down more show more deatils about each") */
+  function todayList() {   /* Today's card: upgraded interactive tile board + race-by-race list, misses in red */
     var c = document.querySelector(".gl-mv"); if (!c || !ready || !D) return;
     var done = picks("dogs").filter(function (x) { return x.done; }).sort(function (a, b) { return a.start - b.start; });
     var h = c.querySelector("h4"); if (h && !/dog/.test(h.textContent)) h.textContent = "How today's dog picks are going";
     var sigTl = done.length + "|" + (done.length ? done[done.length - 1].name + ":" + (done[done.length - 1].won ? 2 : done[done.length - 1].hit ? 1 : 0) : "");
-    var old = c.querySelector(".dh-tl");
-    if (old && old.getAttribute("data-n") === sigTl) return;
+    var old = c.querySelector(".dh-tl"), oldB = c.querySelector(".dh-board");
+    if (old && oldB && old.getAttribute("data-n") === sigTl) return;
+    var bhtml = tileBoard(done, "today");
     var html = '<details class="dh-more dh-tl"><summary><span class="dh-ml">More detail ↓</span><span class="dh-ll">Less detail ↑</span></summary>' + (rlist(done) || '<p class="dh-empty">No results yet today.</p>') + "</details>";
     BUSY = true;
     try {
-      var open = TLOPEN; if (old) old.remove();
-      c.insertAdjacentHTML("beforeend", html); var n = c.querySelector(".dh-tl"); n.setAttribute("data-n", sigTl); if (open) n.open = true;
+      c.classList.add("dh-upgraded");
+      var open = TLOPEN; if (old) old.remove(); if (oldB) oldB.remove();
+      c.insertAdjacentHTML("beforeend", bhtml + html);
+      var n = c.querySelector(".dh-tl"); n.setAttribute("data-n", sigTl); if (open) n.open = true;
     } finally { BUSY = false; }
   }
 
@@ -251,7 +297,7 @@
       } else if (p.classList.contains("dh-on") || p.querySelector(":scope > .dh-row")) {
         draw(false);
       }
-    }).observe(p, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    }).observe(p, { childList: true, subtree: true });
     document.addEventListener("toggle", function () { if (PAGES[hash()]) OPEN[hash()] = keepOpen(p); }, true);
     window.addEventListener("scroll", function () { if (PAGES[hash()] && p.querySelector(":scope > .dh-row")) LASTY[hash()] = window.scrollY; }, { passive: true });
     document.addEventListener("click", function (e) {   /* Today tab: use the site's own Today button, the router skips #tonight from these pages (Ryan 12 Dec 7:17 pm) */
@@ -259,7 +305,36 @@
       if (b) { e.preventDefault(); b.click(); setTimeout(function () { scrollTo(0, 0); }, 50); }
     }, true);
     document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest(".dh-all"); if (a) { var u = a.previousElementSibling; u.classList.toggle("dh-full", !u.classList.toggle("dh-cut")); ALL[isToday(hash()) ? "today" : hash()] = !u.classList.contains("dh-cut"); a.textContent = u.classList.contains("dh-cut") ? "Show all " + u.children.length : "Show fewer"; } });
-    document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".dh-t"); if (!b) return; var c = b.closest(".dh-mv"), o = c && c.querySelector(".dh-tap"); if (o) o.textContent = b.getAttribute("aria-label"); });
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest && e.target.closest(".dh-t");
+      if (t) { pickTile(t.closest(".dh-board"), +t.getAttribute("data-i") || 0); return; }
+      var stp = e.target.closest && e.target.closest(".dh-step");
+      if (stp) {
+        var bd = stp.closest(".dh-board"), cur = bd && bd.querySelector(".dh-t.is-on");
+        var ci = cur ? (+cur.getAttribute("data-i") || 0) : 0;
+        pickTile(bd, ci + (+stp.getAttribute("data-step") || 1));
+      }
+    });
+    document.addEventListener("mouseover", function (e) {
+      if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return;
+      var t = e.target.closest && e.target.closest(".dh-t");
+      if (t) pickTile(t.closest(".dh-board"), +t.getAttribute("data-i") || 0);
+    });
+    document.addEventListener("keydown", function (e) {
+      var t = e.target && e.target.classList && e.target.classList.contains("dh-t") ? e.target : null;
+      if (!t) return;
+      var bd = t.closest(".dh-board"), ci = +t.getAttribute("data-i") || 0;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        var ni = ci + (e.key === "ArrowRight" ? 1 : -1);
+        pickTile(bd, ni);
+        var nt = bd && bd.querySelectorAll(".dh-t")[((ni % +bd.getAttribute("data-total")) + +bd.getAttribute("data-total")) % +bd.getAttribute("data-total")];
+        if (nt) nt.focus();
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        pickTile(bd, ci);
+      }
+    });
     window.addEventListener("hashchange", function () { sig = ""; setTimeout(function () { draw(true); }, 60); });
     load().then(function () { sig = ""; draw(fresh); fresh = false; });
     setInterval(function () { load().then(function () { if (PAGES[hash()]) draw(false); else if (isToday(hash())) todayList(); }); }, 120000);
