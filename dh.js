@@ -88,11 +88,13 @@
     return rows;
   }
 
+  var ALL = {};
   function rlist(done) {
     var fewMiss = done.filter(function (x) { return !x.hit; }).length <= 3;   /* a few misses stay in view; a long run of them does not crowd out the wins */   /* race by race, jump order; the latest 10, then "Show all" (first look r2) */
-    var li = function (x, i) { return '<li class="' + (x.won ? "w" : x.hit ? "up" : "dn") + (i >= done.length - 10 || (!x.hit && fewMiss) ? "" : " dh-old") + '"><i></i><b>' + esc(x.name) + "</b><span>" + esc(x.where) + ", " + time(x.start) + '</span><em>' + (x.won ? "Won" : x.hit ? "Placed" : "Missed") + "</em></li>"; };
+    var li = function (x, i) { return '<li class="' + (x.won ? "w" : x.hit ? "up" : "ms") + (i >= done.length - 10 || (!x.hit && fewMiss) ? "" : " dh-old") + '"><i></i><b>' + esc(x.name) + "</b><span>" + esc(x.where) + ", " + time(x.start) + '</span><em>' + (x.won ? "Won" : x.hit ? "Placed" : "Missed") + "</em></li>"; };
     if (!done.length) return "";
-    return '<ul class="dh-rr' + (done.length > 10 ? " dh-cut" : "") + '">' + done.map(li).join("") + "</ul>" + (done.length > 10 ? '<button type="button" class="dh-all">Show all ' + done.length + "</button>" : "");
+    var all = ALL[isToday(hash()) ? "today" : hash()];   /* "Show all" stays on when the list redraws after a race */
+    return (done.length > 1 ? '<p class="dh-first">Latest race first</p>' : "") + '<ul class="dh-rr' + (done.length > 10 ? (all ? " dh-full" : " dh-cut") : "") + '">' + done.map(li).reverse().join("") + "</ul>" + (done.length > 10 ? '<button type="button" class="dh-all">' + (all ? "Show fewer" : "Show all " + done.length) + "</button>" : "");
   }
 
   function today(code) {   /* the same card as Today: ring, one tile per race in jump order, red misses (Ryan 12 Dec 5:45 pm and 5:47 pm) */
@@ -239,13 +241,14 @@
       var g = e.target.closest && e.target.closest('.dh-tab[href="#tonight"]'), b = g && document.querySelector('[data-go="tonight"]');
       if (b) { e.preventDefault(); b.click(); setTimeout(function () { scrollTo(0, 0); }, 50); }
     }, true);
-    document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest(".dh-all"); if (a) { var u = a.previousElementSibling; u.classList.toggle("dh-cut"); a.textContent = u.classList.contains("dh-cut") ? "Show all " + u.children.length : "Show fewer"; } });
+    document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest(".dh-all"); if (a) { var u = a.previousElementSibling; u.classList.toggle("dh-full", !u.classList.toggle("dh-cut")); ALL[isToday(hash()) ? "today" : hash()] = !u.classList.contains("dh-cut"); a.textContent = u.classList.contains("dh-cut") ? "Show all " + u.children.length : "Show fewer"; } });
     document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".dh-t"); if (!b) return; var c = b.closest(".dh-mv"), o = c && c.querySelector(".dh-tap"); if (o) o.textContent = b.getAttribute("aria-label"); });
     window.addEventListener("hashchange", function () { sig = ""; setTimeout(function () { draw(true); }, 60); });
     load().then(function () { sig = ""; draw(fresh); fresh = false; });
     setInterval(function () { load().then(function () { if (PAGES[hash()]) draw(false); }); }, 120000);
     draw(fresh);
     top(); window.addEventListener("resize", top); setTimeout(top, 1500);
+    var sh = document.querySelector(".shell"); if (sh && window.ResizeObserver) new ResizeObserver(top).observe(sh);   /* the header grows when the dark theme adds its picker */
   }
   start();
 })();
