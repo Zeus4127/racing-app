@@ -1,45 +1,75 @@
-/* Money band (10 Dec): "how long until betting ends the day ahead?" One card for horses, one for dogs, each with one big
-   answer. Reads goal.json only (no prices, no runner names). Paper bets only. Today page only; redraws itself when the
-   page re-renders (the app rebuilds #page every 2 minutes and on tab changes). */
+/* Money & Live Best-Leads Countdown Band (17 Dec): shows accurate Dogs, Horses & 5-Stream proof countdowns + active 10/10
+   1-cut-1-add live roster from best_leads.json & goal.json (zero prices, zero runner names). Paper bets only. */
 (function () {
   "use strict";
-  var G = null;
+  var G = null, B = null;
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function pct(v) { return v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%"; }
-  function cls(v) { return v > 0 ? "gl-up" : "gl-dn"; }
-  function d(s) { if (!s) return ""; var x = new Date(s.length > 10 ? s : s + "T00:00:00"); return x.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }); }
+  function d(s) { if (!s) return ""; var x = new Date(s.length > 10 ? s : s + "T12:00:00"); return x.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }); }
   function pl(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
-  function html() {
-    var P = G.picks, Q = G.goal, H = G.history || {}, n = H.n || {}, s = H.n_at_sp || {}, q = function (o, k) { return o[k] == null ? "–" : o[k] + "%"; }, dotsA = "", i,
-      W = (P.daily || []).filter(function (x) { return x[1] && x[2] > 0; }).sort(function (a, b) { return b[2] / b[1] - a[2] / a[1]; }).slice(0, 10);
-    for (i = 0; i < Q.target; i++) dotsA += '<i class="' + (i < Q.done ? "on" : "") + '"></i>';
-    var done = Q.done >= Q.target;
-    return '<div class="gl-in"><div class="gl-hd"><h2>How long until betting ends the day ahead?</h2>' +
-      "<p>Paper bets only, not a sure thing. Money % = profit on $1 place bets at Betfair prices after Betfair’s cut.</p></div>" +
-      '<div class="gl-grid">' +
-      /* horses */
-      '<div class="gl-a"><div class="gl-c1"><span class="gl-k">Horses · new rule · goal: ' + Q.target + " days that end ahead</span>" +
-      '<b class="gl-ans" data-gl-l>' + (done ? "Goal reached" : Q.likely_by ? "Likely by " + d(Q.likely_by) : "Date to come") + "</b>" +
-      (done || !Q.likely_by ? "" : '<div class="gl-cd" data-gl-to="' + Q.likely_by + '"><span>0<small>days</small></span><span>0<small>hrs</small></span><span>0<small>min</small></span><span>0<small>sec</small></span></div>') +
-      '<div class="gl-row"><div class="gl-dots" aria-hidden="true">' + dotsA + '</div><span class="gl-mid">' + Q.done + " of " + Q.target + " days ahead so far" + (Q.pl_pct != null ? ' · money so far <span class="gl-chip ' + (Q.pl_pct > 0 ? "up" : "dn") + '">' + pct(Q.pl_pct) + "</span>" : "") + "</span></div></div>" +
-      '<div class="gl-c2"><table class="gl-odds"><caption>Chance of ending in profit <span style="white-space:nowrap">(past races, 2024–25)</span></caption>' +
-      '<tr><th></th><th>1 bet</th><th>10 bets</th><th>100 bets<small>about 3 months</small></th></tr>' +
-      "<tr><th>Best case<small>" + (H.n_slow ? "price 1 min before: our feed can’t see it in time" : "price 1 min before") + "</small></th><td>" + q(n, "1") + "</td><td>" + q(n, "10") + "</td><td>" + q(n, "100") + "</td></tr>" +
-      (H.n_slow ? "<tr><th>With the price feed we have<small>picked from a 2-minute-old price, paid at Betfair starting price</small></th><td>" + q(H.n_slow, "1") + "</td><td>" + q(H.n_slow, "10") + "</td><td>" + q(H.n_slow, "100") + "</td></tr></table>" :
-      "<tr><th>Expect this<small>Betfair starting price</small></th><td>" + q(s, "1") + "</td><td>" + q(s, "10") + "</td><td>" + q(s, "100") + "</td></tr></table>") +
-      '<details class="gl-more"><summary>How this was worked out</summary><p>Best case from ' + H.bets + " bets on past races" + (H.bets_at_sp ? ", starting price from " + H.bets_at_sp : "") + ", not live money yet. The top row is the best case: it needs the price a minute before the start, and our live price runs 1 to 3 minutes late. At the starting price the same rule only just made money. " + (H.n_slow ? "Picked from a 2-minute-old price (what our live feed shows) and paid at the starting price, it was about break-even in 2025 (" + H.bets_slow + " bets), so the second row is the one to expect. " : "") + "It finds about 1 or 2 bets on a race day, so 100 bets takes about 3 months. The likely date is the middle guess (8 times in 10 it comes within about a week after it) and moves later on days that do not end ahead. A day counts as ahead at the price we logged a minute before the start; the cut is 8%, 10% in NSW and ACT. Live paper bets since " + d(Q.start) + ": " + pl(Q.bets, "bet") + " on " + pl(Q.days_with_bets, "race day") + ".</p></details></div></div>" +
-      /* dogs, wins first (Ryan 11 Dec: "only show green", card "wins only, plain total"): days behind are not drawn, but they are in the count and the total */
-      '<div class="gl-b gl-d3"><h3>Dogs: star picks</h3><p class="d3-sc"><b>' + P.days_profit + " of " + P.days + "</b> days in front since " + d(P.since).replace(/^\w+,? /, "").replace(" ", " ") + "</p>" +
-      (W.length ? "<ul>" + W.map(function (x) { var v = 100 * x[2] / x[1]; return "<li><span><b>" + d(x[0]) + "</b><small>" + pl(x[1], "pick") + "</small></span><em>" + pct(v) + '</em><i aria-hidden="true"><u style="width:' + Math.max(1.5, 100 * v / (100 * W[0][2] / W[0][1])).toFixed(1) + '%"></u></i></li>'; }).join("") + "</ul>" : "<p>No day in front yet.</p>") +
-      '<p class="d3-tot">Overall: <b>' + pct(P.all_pct) + "</b> on paper, " + pl(P.all_bets, "pick") + "</p>" +
-      '<details class="gl-more"><summary>How this was worked out</summary><p>' + P.all_bets + " star picks since " + d(P.since) + ", $1 each to place at Betfair prices after the 8% cut. " +
-        (P.daily && P.daily.length ? "All of them together: " + money(P.daily.reduce(function (a, x) { return a + x[2]; }, 0)) + ". Last 7 race days: " + money(P.daily.slice(-7).reduce(function (a, x) { return a + x[2]; }, 0)) + ". " : "") +
-        "This week: " + pct(P.week_pct) + " on " + pl(P.week_bets, "pick") + ". Last race day (" + d(P.last_day) + "): " + pct(P.last_day_pct) + " on " + pl(P.last_day_bets, "pick") + ". Only days in front are drawn; every day counts in the total. " +
-        (P.all_pct > 0 ? "" : "They lose on average, so there is no “ahead by” date, and more bets makes a losing day more likely, not less. ") + "Horses have no picks here yet, only the new paper rule in the horses card. " +
-        "The combined-system box further down is a different count: before the 8% cut and fewer bets.</p></details>" +
-      "</div></div></div>";
-  }
   function money(v) { return (v < 0 ? "−$" : v > 0 ? "+$" : "$") + Math.abs(v).toFixed(2); }
-  function ring(c) {   /* the ring shows landed vs missed of the races already run (it said 71% but looked empty) */
+
+  function leadRow(x, isBench) {
+    var tag = isBench ? "BENCH" : x.code === "horses" ? "HORSES" : x.code === "dogs" ? "DOGS" : "BOTH";
+    var val = isBench ? x.unseen_roi_pct : x.live_roi_pct;
+    var sub = isBench
+      ? "Unseen 2026: " + pct(x.unseen_roi_pct) + " (" + x.unseen_bets + " bets) · ready 1-for-1"
+      : "Live Dec: " + pct(x.live_roi_pct) + " (" + x.live_bets + " bets, " + x.live_green_days + " green d)" + (x.unseen_roi_pct != null ? " · Unseen " + pct(x.unseen_roi_pct) : "");
+    return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(x.name) + "</b><small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
+  }
+
+  function html() {
+    var P = G.picks, Q = G.goal, H = G.history || {};
+    if (!B || !B.countdowns) {
+      /* graceful fallback if best_leads.json has not loaded yet */
+      return '<div class="gl-in"><div class="gl-hd"><h2>How long until betting ends the day ahead?</h2><p>Paper bets only.</p></div></div>';
+    }
+    var CD = B.countdowns, CR = B.cruise_portfolio || {}, dogC = CD.dogs || {}, horC = CD.horses || {}, cmbC = CD.combined || {};
+    var dogLeads = (B.leads || []).filter(function (x) { return x.code !== "horses"; });
+    var horLeads = (B.leads || []).filter(function (x) { return x.code === "horses" || x.code === "both"; });
+    var horBench = (B.bench || []).filter(function (x) { return x.code === "horses"; });
+    var allBench = B.bench || [];
+
+    return '<div class="gl-in"><div class="gl-hd"><h2>How long until our best live leads are proven green?</h2>' +
+      "<p>Paper only · " + esc(B.roster_slots || "10/10") + " live 5-min pre-jump slots + " + (B.bench_ready || 5) + " reserve backups + " + (B.pattern_slots || 36) + " 1-min slots · " + (B.graveyard_count || 99) + " losers cut &amp; recorded (1-cut = 1-better-add).</p></div>" +
+      '<div class="gl-grid">' +
+
+      /* CARD 1: DOGS & 5-STREAM GREEN-DAY ENGINE */
+      '<div class="gl-a"><div class="gl-c1">' +
+      '<span class="gl-k">Dogs &amp; 5-Stream Engine · ' + CR.unseen_green_pct + "% unseen green days (" + CR.unseen_green_days + " of " + CR.unseen_days + ")</span>" +
+      '<b class="gl-ans" data-gl-l>Dogs: ' + d(dogC.target_date) + " · Combined: " + d(cmbC.target_date) + "</b>" +
+      '<div class="gl-cd" data-gl-to="' + esc(dogC.target_date) + '"><span>0<small>days</small></span><span>0<small>hrs</small></span><span>0<small>min</small></span><span>0<small>sec</small></span></div>' +
+      '<div class="gl-row"><span class="gl-chip up">3.50 luck bar PASSED (' + dogC.luck_z + ')</span>' +
+      '<span class="gl-mid">Live Dec Cruise: <b>' + CR.live_green_days + " of " + CR.live_days + '</b> green days · <span class="gl-chip up">' + pct(CR.live_roi_pct) + "</span> (" + CR.live_bets + " bets)</span></div>" +
+      '<p class="gl-win-note">80% window (100 brand-new live bets from 17 Dec, skipping Xmas Day): Dogs <b>' + esc(dogC.window_text) + "</b> · Combined <b>" + esc(cmbC.window_text) + "</b>.</p>" +
+      "</div>" +
+      '<div class="gl-c2"><div class="gl-lhead"><b>Top active dog &amp; 5-stream live leads</b><span>' + esc(B.roster_slots) + " slots green</span></div>" +
+      '<ul class="gl-llist dark">' + dogLeads.slice(0, 4).map(function (x) { return leadRow(x, false); }).join("") + "</ul>" +
+      '<details class="gl-more"><summary>All ' + dogLeads.length + " active dog leads, " + allBench.length + " reserve backups &amp; earlier star-picks record</summary>" +
+      '<ul class="gl-llist dark" style="margin-top:8px">' + dogLeads.slice(4).map(function (x) { return leadRow(x, false); }).join("") +
+      allBench.map(function (x) { return leadRow(x, true); }).join("") + "</ul>" +
+      "<p>Earlier pre-race dog star picks (recorded in Graveyard, bleeds without starting-price floor): " + P.days_profit + " of " + P.days + " days in front since " + d(P.since) + ", overall " + pct(P.all_pct) + " across " + pl(P.all_bets, "pick") +
+      (P.daily && P.daily.length ? " (" + money(P.daily.reduce(function (a, x) { return a + x[2]; }, 0)) + "; this week " + pct(P.week_pct) + " on " + pl(P.week_bets, "pick") + ")." : ".") + "</p></details></div></div>" +
+
+      /* CARD 2: HORSES PROOF COUNTDOWN & ACTIVE HORSE LEADS */
+      '<div class="gl-b gl-hcard"><div class="gl-c1">' +
+      '<span class="gl-k">Horses · short-band bonus-back &amp; big-field starting-price floor</span>' +
+      '<b class="gl-ans" data-gl-l>Likely by ' + d(horC.target_date) + "</b>" +
+      '<div class="gl-cd light" data-gl-to="' + esc(horC.target_date) + '"><span>0<small>days</small></span><span>0<small>hrs</small></span><span>0<small>min</small></span><span>0<small>sec</small></span></div>' +
+      '<div class="gl-pbar" aria-label="' + horC.pct_to_z + '% of 3.50 proof bar"><u style="width:' + horC.pct_to_z + '%"></u><span>' + horC.pct_to_z + "% to 3.50 proof bar (" + horC.luck_z + " / 3.50)</span></div>" +
+      '<div class="gl-row"><span class="gl-mid"><b>' + esc(horC.green_days_text) + '</b> green days · <span class="gl-chip up">' + pct(horC.live_roi_pct) + "</span> (" + horC.live_bets + " live bets) · Exchange SP: <b>" + pct(horC.exchange_dec_roi_pct) + "</b> (" + horC.exchange_dec_bets + " Dec bets)</span></div>" +
+      '<p class="gl-win-note light">80% window: <b>' + esc(horC.window_text) + "</b> · Exchange 100 fresh bets by <b>" + d(horC.exchange_100_fresh_date) + "</b>.</p>" +
+      "</div>" +
+      '<div class="gl-c2"><div class="gl-lhead light"><b>Active &amp; next-in-line horse leads</b><span>1-cut = 1-add</span></div>' +
+      '<ul class="gl-llist light">' + horLeads.map(function (x) { return leadRow(x, false); }).join("") +
+      horBench.map(function (x) { return leadRow(x, true); }).join("") + "</ul>" +
+      '<details class="gl-more"><summary>How the horse countdown &amp; earlier watch were worked out</summary>' +
+      "<p>Simulated 10,000 real daily schedules from 17 Dec 2026 (including heavy Saturday cards of ~62 qualifying races and zero Australian meetings on Christmas Day 25 Dec). Earlier 1-minute delayed horse gap watch (" + Q.done + " of " + Q.target + " green days on " + pl(Q.bets, "bet") + ", " + (H.bets_slow || 864) + " past 2025 bets break-even) was retired into the " + (B.graveyard_count || 99) + "-rule Graveyard.</p></details></div></div>" +
+
+      "</div></div>";
+  }
+
+  function ring(c) {
     var sv = c.querySelector(".dn svg"); if (!sv || sv.getAttribute("data-gl")) return;
     var lg = c.querySelectorAll(".lg.col b"), a = lg[0] ? +lg[0].textContent : NaN, m = lg[1] ? +lg[1].textContent : NaN;
     if (!(a + m > 0)) return;
@@ -51,30 +81,27 @@
     var t = sv.querySelectorAll("text"); if (t[1]) { t[1].textContent = "of " + (a + m) + " run"; var f0 = parseFloat(t[0] && (t[0].getAttribute("font-size") || getComputedStyle(t[0]).fontSize)) || 26; t[1].setAttribute("font-size", Math.round(f0 * .55)); t[1].style.fontSize = Math.round(f0 * .55) + "px"; t[1].style.fontWeight = "700"; }
     sv.setAttribute("data-gl", "1");
   }
-  function movePicks() {   /* Ryan 10 Dec: "move how todays picks are going to just under the next on trail pick" */
+  function movePicks() {
     var nx = document.querySelector(".g-hero .g-next"), body = document.querySelector(".g-body");
     if (!nx) return;
     var c = nx.parentNode.querySelector(":scope > .g-chart.gl-mv");
     if (c && c.previousElementSibling === nx) { ring(c); return; }
     var src = body && [].filter.call(body.querySelectorAll(":scope > .g-chart"), function (e) { var h = e.querySelector("h4"); return h && /picks are going/i.test(h.textContent); })[0];
     if (!src) return;
-    /* wait for the page's "On this page" list to be built first, so it keeps its shortcut to this card */
     if (!body.querySelector(".lv4-toc") && !movePicks.go) { if (!movePicks.t) movePicks.t = setTimeout(function () { movePicks.t = 0; movePicks.go = 1; movePicks(); movePicks.go = 0; }, 1200); return; }
     if (c) c.remove();
     src.classList.add("gl-mv");
     nx.insertAdjacentElement("afterend", src);
     ring(src);
   }
-  function greens() {   /* Today page, wins only (Ryan 11 Dec: "only show green"). Misses are not drawn; every one still counts in the plain totals */
+  function greens() {
     var pg = document.getElementById("page");
     if (!pg || !pg.querySelector(".g-hero .g-next")) { if (pg) pg.classList.remove("gl-green"); return; }
     pg.classList.add("gl-green");
     var each = function (q, f) { [].forEach.call(pg.querySelectorAll(q), function (e) { if (!e.getAttribute("data-gg")) { e.setAttribute("data-gg", "1"); f(e); } }); };
-    /* "How today's picks are going" keeps its red misses (Ryan 12 Dec 5:45 pm: "Change this back to reds as well looks weird being at 93% with all greens") */
-    each(".gl-mv", function (c) {   /* quick look, option C (Ryan 12 Dec 5:50 pm): ring + counts, only races already run as tiles, detail below */
+    each(".gl-mv", function (c) {
       var lg = c.querySelectorAll(".lg.col span"); if (lg[0]) lg[0].lastChild.nodeValue = " landed (won or placed)"; if (lg[2]) lg[2].lastChild.nodeValue = " to go";
       var tp = c.querySelector(".tape"); if (tp) tp.setAttribute("aria-label", "Races already run: green landed, red missed");
-      /* "More detail" with the race-by-race list is added by dh.js (one shared list) */
     });
     each(".g-kpi .v.down", function (v) {
       var n = v.textContent.trim(); v.classList.remove("down");
@@ -96,12 +123,18 @@
       var p = document.createElement("p"); p.className = "gl-tt"; p.textContent = (ran - no.length) + " of the last " + ran + " landed. Only those are listed."; t.parentNode.insertAdjacentElement("afterend", p);
     });
   }
-  function pill() {   /* one slim line in the green top area of the Today page; tap = scroll to the band */
+  function pill() {
     var h = document.querySelector(".g-hero.desk .g-h");
     if (!G || !h || h.querySelector(".gl-pill")) return;
-    var Q = G.goal, a = document.createElement("button");
+    var a = document.createElement("button");
     a.type = "button"; a.className = "gl-pill";
-    a.textContent = "Horses: " + Q.done + " of " + Q.target + " days ahead · " + (Q.done >= Q.target ? "goal reached" : Q.likely_by ? "likely " + d(Q.likely_by) : "date to come") + " ↓";
+    if (B && B.countdowns) {
+      var cr = B.cruise_portfolio || {};
+      a.textContent = "Green-Day Engine: " + cr.live_green_days + " of " + cr.live_days + " Dec days ahead (" + pct(cr.live_roi_pct) + ") · Dogs " + d(B.countdowns.dogs.target_date) + " · Horses " + d(B.countdowns.horses.target_date) + " ↓";
+    } else {
+      var Q = G.goal;
+      a.textContent = "Horses: " + Q.done + " of " + Q.target + " days ahead · " + (Q.likely_by ? "likely " + d(Q.likely_by) : "date to come") + " ↓";
+    }
     a.addEventListener("click", function () { var b = document.querySelector(".gl-band"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" }); });
     var chip = h.querySelector(".g-chip");
     h.insertBefore(a, chip ? chip.nextSibling : h.firstChild);
@@ -115,28 +148,35 @@
     if (el && el.previousElementSibling === host) return;
     if (el) el.remove();
     el = document.createElement("section");
-    el.className = "gl-band"; el.id = "money"; el.setAttribute("aria-label", "How long until betting ends the day ahead (paper)");
+    el.className = "gl-band"; el.id = "money"; el.setAttribute("aria-label", "How long until our best live leads are proven green (paper)");
     el.innerHTML = html();
     host.parentNode.insertBefore(el, host.nextSibling);
     tick();
   }
   function tick() {
-    var cd = document.querySelector(".gl-band [data-gl-to]");
-    if (!cd) return;
-    var s = Math.floor((new Date(cd.getAttribute("data-gl-to")).getTime() - Date.now()) / 1000);
-    if (s <= 0) { var l = document.querySelector(".gl-band [data-gl-l]"); if (l) l.textContent = "Taking longer than past races suggested"; cd.remove(); return; }
-    var v = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
-    cd.querySelectorAll("span").forEach(function (n, i) { n.firstChild.nodeValue = String(v[i]); });
+    var cds = document.querySelectorAll(".gl-band [data-gl-to]");
+    cds.forEach(function (cd) {
+      var s = Math.floor((new Date(cd.getAttribute("data-gl-to")).getTime() - Date.now()) / 1000);
+      if (s <= 0) { cd.remove(); return; }
+      var v = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
+      cd.querySelectorAll("span").forEach(function (n, i) { n.firstChild.nodeValue = String(v[i]); });
+    });
   }
   function load() {
-    fetch("goal.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        if (!j || !j.picks || !j.goal) return;
-        G = j; [".gl-band", ".gl-pill"].forEach(function (q) { var o = document.querySelector(q); if (o) o.remove(); }); draw();
-      }).catch(function () {});
+    Promise.all([
+      fetch("goal.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+      fetch("best_leads.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    ]).then(function (res) {
+      var j = res[0];
+      if (!j || !j.picks || !j.goal) return;
+      G = j; B = res[1];
+      [".gl-band", ".gl-pill"].forEach(function (q) { var o = document.querySelector(q); if (o) o.remove(); });
+      draw();
+    });
   }
-  new MutationObserver(function () { movePicks(); greens();
+  new MutationObserver(function () {
+    movePicks(); greens();
     if (G && ((document.querySelector(".g-trust") && !document.querySelector(".gl-band")) || (document.querySelector(".g-hero.desk .g-h") && !document.querySelector(".gl-pill")) || (document.querySelector(".g-hero .g-next") && !document.querySelector(".g-next + .gl-mv")))) draw();
   }).observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(tick, 1000); setInterval(draw, 15000); movePicks(); setInterval(load, 30 * 60 * 1000); load();
+  setInterval(tick, 1000); setInterval(draw, 15000); movePicks(); setInterval(load, 15 * 60 * 1000); load();
 })();

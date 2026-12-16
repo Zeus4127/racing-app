@@ -229,3 +229,35 @@
 .gl-more-d{display:flex;align-items:center;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .gl-green .gl-mv .tapew{align-items:center}.gl-green .gl-mv .tapew>div:last-child{align-self:center}
 @media (min-width:901px){.gl-green .gl-mv .dn{flex-direction:row!important;align-items:center;gap:16px}}
+
+/* 17 Dec: Live Best-Leads & Accurate Dogs/Horses Countdown Band (flat, thin lines, 44px tap targets, greens only) */
+.gl-more summary,.gl-pill{min-height:44px!important}
+.gl-cd.light span{background:rgba(15,90,62,.1);color:var(--ink,#14211c)}
+.gl-cd.light small{color:var(--ink-3,#55665e);opacity:1}
+.gl-b.gl-hcard{border:1px solid rgba(20,33,28,.14);padding:20px 22px}
+@media (min-width:901px){.gl-b.gl-hcard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 32px;align-items:start}}
+.gl-win-note{margin:2px 0 0;font:500 13px/1.45 Inter,system-ui,sans-serif;color:#d9efe4}
+.gl-win-note.light{color:var(--ink-2,#3c4b44)}
+.gl-pbar{position:relative;height:28px;background:rgba(15,90,62,.11);overflow:hidden;display:flex;align-items:center;padding:0 10px}
+.gl-pbar u{position:absolute;left:0;top:0;bottom:0;background:#12804f;display:block}
+.gl-pbar span{position:relative;z-index:1;font:700 12.5px/1 Inter,system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.gl-lhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.2);font:700 13.5px/1.3 Inter,system-ui,sans-serif;color:#ecc264}
+.gl-lhead span{font-weight:600;font-size:12px;color:#d9efe4}
+.gl-lhead.light{border-bottom-color:rgba(20,33,28,.14);color:var(--ink,#14211c)}
+.gl-lhead.light span{color:var(--up,#0c7a47)}
+.gl-llist{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.gl-lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.14)}
+.gl-llist.light .gl-lrow{border-bottom-color:rgba(20,33,28,.1)}
+.gl-lrow:last-child{border-bottom:0}
+.gl-ltag{font:700 10.5px/1 Inter,system-ui,sans-serif;letter-spacing:.04em;padding:4px 7px;background:rgba(236,194,100,.22);color:#ecc264}
+.gl-llist.light .gl-ltag{background:rgba(15,90,62,.12);color:#0b5e3b}
+.gl-ltag.bench{background:rgba(255,255,255,.16);color:#e1f1e8}
+.gl-llist.light .gl-ltag.bench{background:rgba(20,33,28,.08);color:var(--ink-2,#3c4b44)}
+.gl-ltxt{min-width:0;display:grid;gap:2px}
+.gl-ltxt b{font:600 13.5px/1.25 Inter,system-ui,sans-serif;color:#fff;overflow-wrap:anywhere}
+.gl-llist.light .gl-ltxt b{color:var(--ink,#14211c)}
+.gl-ltxt small{font:500 12px/1.25 Inter,system-ui,sans-serif;color:#cfe8da}
+.gl-llist.light .gl-ltxt small{color:var(--ink-3,#55665e)}
+.gl-lpct{font:800 15px/1 Sora,Inter,sans-serif;font-style:normal;color:#ecc264;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gl-llist.light .gl-lpct{color:var(--up,#0c7a47)}
+@media (max-width:900px){.gl-b.gl-hcard>.gl-c1{display:flex}}

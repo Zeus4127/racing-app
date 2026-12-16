@@ -113,3 +113,19 @@
 .dh-first{margin:10px 0 0!important;font-size:13px;color:var(--ink-2)!important}.dh-rr li span{color:var(--ink-2)}
 @media (max-width:420px){.dh-rg{gap:12px}.dh-lg li{white-space:nowrap;font-size:14px}}@media (max-width:389px){.dh-lg li{white-space:normal;padding-left:20px;text-indent:-20px}}
 :root:not([data-theme="light"]) .dh-rg .r2{stroke:var(--down)}:root:not([data-theme="light"]) :is(.dh-lg i.dn,.dh-t.dn,.dh-rr li.ms i){background:var(--down)}:root:not([data-theme="light"]) .dh-rr li.w i{background:var(--up)}
+
+/* 17 Dec: Dogs & Horses Proof Countdown + Active 1-Cut-1-Add Leads Card */
+.dh-cdbox{display:grid;gap:8px;padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.dh-cdtop{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.dh-cdtop b{font:800 30px/1 Sora,Inter,sans-serif;color:var(--up);font-variant-numeric:tabular-nums}
+.dh-cdtop span{font:700 15px/1.3 var(--sans);color:var(--ink)}
+.dh-cdbar{position:relative;height:26px;background:color-mix(in srgb,var(--up) 12%,var(--panel));overflow:hidden;display:flex;align-items:center;padding:0 10px}
+.dh-cdbar u{position:absolute;left:0;top:0;bottom:0;background:var(--up);display:block}
+.dh-cdbar span{position:relative;z-index:1;font:700 12px/1 Inter,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.dh-cdmeta{margin:0;font:500 13px/1.45 var(--sans);color:var(--ink-2)}.dh-cdmeta b{color:var(--ink)}
+.dh-lrows{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:0}
+.dh-lrows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.dh-lrows li:last-child{border-bottom:0}
+.dh-lrows b{display:block;font:600 13.5px/1.3 var(--sans);color:var(--ink);overflow-wrap:anywhere}
+.dh-lrows small{display:block;font:500 12px/1.3 var(--sans);color:var(--ink-3);margin-top:2px}
+.dh-lrows em{font:800 15px/1 Sora,Inter,sans-serif;font-style:normal;color:var(--up);font-variant-numeric:tabular-nums;white-space:nowrap}
