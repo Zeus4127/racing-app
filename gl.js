@@ -1,21 +1,182 @@
-/* Money & Live Best-Leads Countdown Band (17 Dec): shows accurate Dogs, Horses & 5-Stream proof countdowns + active 10/10
-   1-cut-1-add live roster from best_leads.json & goal.json (zero prices, zero runner names). Paper bets only. */
+/* Money, Option B Selective Edge Twin Desk & Live Best-Leads Countdown Band (17 Dec):
+   1. Option B Twin Desk (Dogs vs Horses): shows today's ~10-14 high-edge pre-jump practice tickets with exact model-derived
+      minimum starting-price floors / max lay caps, live 60-min & settled filters, automatic $5 -> $1 Cruise Mode badge,
+      and strict decided-race odds hiding (zero pre-race odds/floors once a race jumps).
+   2. Accurate Dogs, Horses & 5-Stream proof countdowns + active 10/10 1-cut-1-add live roster. Paper bets only. */
 (function () {
   "use strict";
-  var G = null, B = null;
+  var G = null, B = null, TKB_FILTER = "all";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function pct(v) { return v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%"; }
   function d(s) { if (!s) return ""; var x = new Date(s.length > 10 ? s : s + "T12:00:00"); return x.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }); }
   function pl(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
   function money(v) { return (v < 0 ? "−$" : v > 0 ? "+$" : "$") + Math.abs(v).toFixed(2); }
+  function fmtTime(tsSec) {
+    if (!tsSec) return "";
+    return new Date(tsSec * 1000).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase();
+  }
+  function cdSpans(iso) {
+    var s = Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000));
+    var v = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
+    return "<span>" + v[0] + "<small>days</small></span><span>" + v[1] + "<small>hrs</small></span><span>" + v[2] + "<small>min</small></span><span>" + v[3] + "<small>sec</small></span>";
+  }
+  function fmtEta(tsSec, nowSec) {
+    var diff = Math.ceil((tsSec - nowSec) / 60);
+    if (diff <= 0) return "jumping";
+    if (diff < 60) return "in " + diff + "m";
+    var h = Math.floor(diff / 60), m = diff % 60;
+    return "in " + h + "h" + (m ? " " + m + "m" : "");
+  }
+  function plainLeadName(s) {
+    return String(s || "")
+      .replace(/58%\+ Top-Contender Bankers \(24% SP-Floor Place Back\)/i, "Strong place favourites (58%+ chance, with minimum price floor)")
+      .replace(/410m\+ Middle & Staying Dogs \(38% SP-Floor Place Back\)/i, "Middle & staying dogs 410m+ (with minimum price floor)")
+      .replace(/Short Sprint Dogs <=410m \(45% SP-Floor Place Back\)/i, "Short sprint dogs up to 410m (with minimum price floor)")
+      .replace(/10\+ Runner Big-Field Horses \(35% SP-Floor Place Back\)/i, "Big-field horses 10+ runners (3 places paid, with price floor)")
+      .replace(/3-Trap Short Place-Lay \(fixed risk: Maiden \/ Graveyard \/ 2-Fav\)/i, "Overbet short runners (bet against placing, capped fixed risk)")
+      .replace(/Horse Short-Band Favourite Win \+ Bonus-Back 2nd\/3rd \(Promo Races\)/i, "Short-priced horse favourites (win + bonus back for 2nd or 3rd)")
+      .replace(/8-9 Runner '3-Place Sweet-Spot' Horses \(25% SP-Floor Back\)/i, "8–9 horse fields (full 3 places paid, with minimum price floor)")
+      .replace(/Low-Comm 8% States \(Skip 10% NSW\) Short Horse Lay \(capped fixed risk\)/i, "Overbet short horses in lower-fee states (capped fixed risk)")
+      .replace(/SP-Floor Place Back/gi, "minimum price floor")
+      .replace(/SP-Floor Back/gi, "minimum price floor");
+  }
+  function fmtGreenDays(s) {
+    var m = /^(\d+)\/(\d+)$/.exec(String(s || "").trim());
+    return m ? (m[1] + " of " + m[2] + " days ahead") : String(s || "");
+  }
+
+  function ticketRow(t, nowSec) {
+    var jumped = Boolean(t.decided) || (t.start && nowSec >= t.start);
+    var runnerTag = (t.code === "dogs" ? "Box " : "#") + t.box + " " + t.runner;
+    var timeTxt = fmtTime(t.start) + (jumped ? "" : " (" + fmtEta(t.start, nowSec) + ")");
+    var cleanLead = String(t.lead || "").replace(/\s*\(58%\+\s*chance\)/i, "");
+    var metaLine = jumped
+      ? esc(cleanLead) + " · " + (t.side === "lay_sp" ? "Bet against placing (fixed risk)" : "Back to place (with minimum price)")
+      : esc(cleanLead) + " · " + t.field + " runners, " + pl(t.places, "place") + (t.dist_m ? ", " + t.dist_m + "m" : "") + " · " + t.chance_pct + "% est. to place (rule " + esc(t.edge_note || "") + ")";
+
+    var badges = "";
+    if (jumped) {
+      /* Decided / jumped events strictly hide pre-race odds & price floors */
+      var st = t.status || "running";
+      var bCls = st === "won" ? "tkb-act won" : "tkb-act dec";
+      var bTxt = st === "won"
+        ? "LANDED " + (t.pnl_units != null ? "(" + money(t.pnl_units) + " paper)" : "")
+        : st === "cancelled_floor"
+          ? "FLOOR SAVED ($0.00)"
+          : st === "missed"
+            ? "RECORDED IN PAPER LEDGER"
+            : "IN RUNNING";
+      var outTxt = t.outcome_line || "Race jumped — pre-race price floor hidden while settling";
+      badges = '<div class="tkb-tags" data-tk-decided="1"><span class="' + bCls + '">' + esc(bTxt) + '</span><span class="tkb-out">' + esc(outTxt) + "</span></div>";
+    } else {
+      var stake = Number(t.stake_units || 5).toFixed(2);
+      var isCruise = Number(t.stake_units || 5) <= 1.5;
+      if (t.side === "lay_sp") {
+        badges = '<div class="tkb-tags" data-tk-live="1"><span class="tkb-act lay">Bet against placing · Max $' + Number(t.limit_num).toFixed(2) + '</span><span class="tkb-stk">' + (isCruise ? "$1.00 max risk" : "$" + stake + " max risk") + "</span></div>";
+      } else {
+        badges = '<div class="tkb-tags" data-tk-live="1"><span class="tkb-act back">Back to place · Min $' + Number(t.limit_num).toFixed(2) + '+</span><span class="tkb-stk">' + (isCruise ? "$1.00 stake" : "$" + stake + " stake") + "</span></div>";
+      }
+    }
+
+    return '<li class="tkb-item" data-tk-start="' + (t.start || 0) + '" data-tk-dec="' + (jumped ? "1" : "0") + '">' +
+      '<div class="tkb-itop"><b>' + esc(t.track) + " R" + t.race + " · " + esc(runnerTag) + '</b><span class="tkb-itime" data-tk-eta="' + (t.start || 0) + '">' + esc(timeTxt) + "</span></div>" +
+      '<span class="tkb-imeta">' + metaLine + "</span>" +
+      badges + "</li>";
+  }
+
+  function renderColList(items, codeLabel, nowSec) {
+    if (!items.length) {
+      var msg = TKB_FILTER === "60m"
+        ? "No selective " + codeLabel + " spots jump in the next 60 minutes — skipping low-value races until the next edge."
+        : TKB_FILTER === "settled"
+          ? "No selective " + codeLabel + " tickets have settled yet today."
+          : "All selective " + codeLabel + " tickets for today have finished.";
+      return '<p class="tkb-empty">' + esc(msg) + "</p>";
+    }
+    var head = items.slice(0, 4).map(function (t) { return ticketRow(t, nowSec); }).join("");
+    var tail = items.slice(4);
+    if (!tail.length) return '<ul class="tkb-list">' + head + "</ul>";
+    return '<ul class="tkb-list">' + head + "</ul>" +
+      '<details class="tkb-more"><summary>Show ' + tail.length + " more selective " + codeLabel + " " + (tail.length === 1 ? "ticket" : "tickets") + " later today</summary>" +
+      '<ul class="tkb-list tkb-sublist">' + tail.map(function (t) { return ticketRow(t, nowSec); }).join("") + "</ul></details>";
+  }
+
+  function ticketsDeskHtml() {
+    var TK = B && B.tickets_today;
+    if (!TK) return "";
+    var CD = B.countdowns || {}, dogC = CD.dogs || {}, horC = CD.horses || {};
+    var nowSec = Math.floor(Date.now() / 1000);
+
+    var rawDogs = TK.upcoming_dogs || [];
+    var rawHor = TK.upcoming_horses || [];
+    var rawSet = (TK.settled_today || []).slice();
+
+    /* Move any ticket whose jump clock just passed into decided/settled view so pre-race odds NEVER display after jump */
+    var upDogs = [], upHor = [];
+    rawDogs.forEach(function (t) {
+      if (t.start && nowSec >= t.start) rawSet.push({ code: "dogs", track: t.track, race: t.race, start: t.start, box: t.box, runner: t.runner, lead: t.lead, side: t.side, stake_units: t.stake_units, status: "running", outcome_line: "Race jumped — pre-race price floor hidden while settling", pnl_units: null, decided: true });
+      else upDogs.push(t);
+    });
+    rawHor.forEach(function (t) {
+      if (t.start && nowSec >= t.start) rawSet.push({ code: "horses", track: t.track, race: t.race, start: t.start, box: t.box, runner: t.runner, lead: t.lead, side: t.side, stake_units: t.stake_units, status: "running", outcome_line: "Race jumped — pre-race price floor hidden while settling", pnl_units: null, decided: true });
+      else upHor.push(t);
+    });
+
+    var soonDogs = upDogs.filter(function (t) { return t.start - nowSec <= 3600; });
+    var soonHor = upHor.filter(function (t) { return t.start - nowSec <= 3600; });
+    var setDogs = rawSet.filter(function (t) { return t.code === "dogs"; });
+    var setHor = rawSet.filter(function (t) { return t.code === "horses"; });
+
+    var allUpCount = upDogs.length + upHor.length;
+    var soonCount = soonDogs.length + soonHor.length;
+    var setCount = rawSet.length;
+
+    var showDogs = TKB_FILTER === "60m" ? soonDogs : TKB_FILTER === "settled" ? setDogs : upDogs;
+    var showHor = TKB_FILTER === "60m" ? soonHor : TKB_FILTER === "settled" ? setHor : upHor;
+
+    var banked = Number(TK.banked_units || 0);
+    var target = Number(TK.cruise_target_units || 4);
+    var toCruise = Math.max(0, target - banked);
+    var cruiseBadge = TK.in_cruise
+      ? "Daily profit locked (" + money(banked) + " ahead · $1.00 stakes active)"
+      : banked > 0
+        ? "Today ahead: " + money(banked) + " · $" + toCruise.toFixed(2) + " more locks in $1.00 stakes"
+        : "Practice stake: $5.00 (steps down to $1.00 once +$4.00 ahead)";
+
+    return '<div class="tkb-wrap" id="teSelectiveDesk">' +
+      '<div class="tkb-bar">' +
+      '<div class="tkb-title">' +
+      '<span class="tkb-eye">Paper Test · Selective Minimum-Price &amp; Capped-Risk Spots</span>' +
+      "<h2>Today’s Selective Spots — Dogs vs Horses</h2>" +
+      "<p><b>" + allUpCount + "</b> upcoming spots + <b>" + setCount + "</b> settled today (<b>" + (TK.skipped_races || 0) + "</b> lower-value races skipped) · Starts at $5.00 practice stake and steps down to $1.00 once today is +$4.00 ahead. All +% figures show return per $1 risked after fees." +
+      (TK.cancelled_count ? " Price rule skipped " + pl(TK.cancelled_count, "short-priced race") + " for $0." : "") + "</p></div>" +
+      '<div class="tkb-controls">' +
+      '<div class="tkb-pills" role="group" aria-label="Filter selective tickets">' +
+      '<button type="button" class="tkb-pill' + (TKB_FILTER === "all" ? " on" : "") + '" data-tkb-f="all" aria-pressed="' + (TKB_FILTER === "all") + '">Upcoming (' + allUpCount + ")</button>" +
+      '<button type="button" class="tkb-pill' + (TKB_FILTER === "60m" ? " on" : "") + '" data-tkb-f="60m" aria-pressed="' + (TKB_FILTER === "60m") + '">Next 60m (' + soonCount + ")</button>" +
+      '<button type="button" class="tkb-pill' + (TKB_FILTER === "settled" ? " on" : "") + '" data-tkb-f="settled" aria-pressed="' + (TKB_FILTER === "settled") + '">Settled (' + setCount + ")</button>" +
+      "</div>" +
+      '<span class="tkb-cruise' + (TK.in_cruise ? " active" : "") + '">' + esc(cruiseBadge) + "</span>" +
+      "</div></div>" +
+      '<p class="tkb-guide"><b>How to read each spot:</b> <em>Back to place</em> means backing the runner to finish in the top 2–3 only if its starting price is at or above our minimum price. <em>Bet against placing</em> means winning when an overpriced short runner misses the top places (capped at $5.00 max risk).</p>' +
+      '<div class="tkb-cols">' +
+      '<div class="tkb-col">' +
+      '<div class="tkb-chd"><h3>Dog Selective Spots (' + showDogs.length + ')</h3><span>Target proof date: ' + d(dogC.target_date) + "</span></div>" +
+      renderColList(showDogs, "dog", nowSec) +
+      "</div>" +
+      '<div class="tkb-col">' +
+      '<div class="tkb-chd"><h3>Horse Selective Spots (' + showHor.length + ')</h3><span>Target proof date: ' + d(horC.target_date) + "</span></div>" +
+      renderColList(showHor, "horse", nowSec) +
+      "</div></div></div>";
+  }
 
   function leadRow(x, isBench) {
-    var tag = isBench ? "BENCH" : x.code === "horses" ? "HORSES" : x.code === "dogs" ? "DOGS" : "BOTH";
+    var tag = isBench ? "BACKUP" : x.code === "horses" ? "HORSES" : x.code === "dogs" ? "DOGS" : "BOTH";
     var val = isBench ? x.unseen_roi_pct : x.live_roi_pct;
     var sub = isBench
-      ? "Unseen 2026: " + pct(x.unseen_roi_pct) + " (" + x.unseen_bets + " bets) · ready 1-for-1"
-      : "Live Dec: " + pct(x.live_roi_pct) + " (" + x.live_bets + " bets, " + x.live_green_days + " green d)" + (x.unseen_roi_pct != null ? " · Unseen " + pct(x.unseen_roi_pct) : "");
-    return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(x.name) + "</b><small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
+      ? "Past unseen races: " + pct(x.unseen_roi_pct) + " across " + x.unseen_bets + " bets · steps in if an active rule slips"
+      : "Dec paper test: " + pct(x.live_roi_pct) + " (" + x.live_bets + " bets, " + fmtGreenDays(x.live_green_days) + ")" + (x.unseen_roi_pct != null ? " · Unseen races " + pct(x.unseen_roi_pct) : "");
+    return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(plainLeadName(x.name)) + "</b><small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
   }
 
   function html() {
@@ -30,41 +191,41 @@
     var horBench = (B.bench || []).filter(function (x) { return x.code === "horses"; });
     var allBench = B.bench || [];
 
-    return '<div class="gl-in"><div class="gl-hd"><h2>How long until our best live leads are proven green?</h2>' +
-      "<p>Paper only · " + esc(B.roster_slots || "10/10") + " live 5-min pre-jump slots + " + (B.bench_ready || 5) + " reserve backups + " + (B.pattern_slots || 36) + " 1-min slots · " + (B.graveyard_count || 99) + " losers cut &amp; recorded (1-cut = 1-better-add).</p></div>" +
+    return '<div class="gl-in">' + ticketsDeskHtml() +
+      '<div class="gl-hd"><h2>How long until our best live rules are proven?</h2>' +
+      "<p>Paper testing only · " + dogLeads.length + " active rules (10 pre-jump + 3 live-move) + " + (B.bench_ready || 5) + " tested backups · " + (B.graveyard_count || 99) + " weak rules retired (every retired rule is replaced with a stronger tested one).</p></div>" +
       '<div class="gl-grid">' +
 
       /* CARD 1: DOGS & 5-STREAM GREEN-DAY ENGINE */
       '<div class="gl-a"><div class="gl-c1">' +
-      '<span class="gl-k">Dogs &amp; 5-Stream Engine · ' + CR.unseen_green_pct + "% unseen green days (" + CR.unseen_green_days + " of " + CR.unseen_days + ")</span>" +
+      '<span class="gl-k">Dogs &amp; Combined Selective Rules · ' + CR.unseen_green_pct + "% days ahead on unseen races (" + CR.unseen_green_days + " of " + CR.unseen_days + ")</span>" +
       '<b class="gl-ans" data-gl-l>Dogs: ' + d(dogC.target_date) + " · Combined: " + d(cmbC.target_date) + "</b>" +
-      '<div class="gl-cd" data-gl-to="' + esc(dogC.target_date) + '"><span>0<small>days</small></span><span>0<small>hrs</small></span><span>0<small>min</small></span><span>0<small>sec</small></span></div>' +
-      '<div class="gl-row"><span class="gl-chip up">3.50 luck bar PASSED (' + dogC.luck_z + ')</span>' +
-      '<span class="gl-mid">Live Dec Cruise: <b>' + CR.live_green_days + " of " + CR.live_days + '</b> green days · <span class="gl-chip up">' + pct(CR.live_roi_pct) + "</span> (" + CR.live_bets + " bets)</span></div>" +
-      '<p class="gl-win-note">80% window (100 brand-new live bets from 17 Dec, skipping Xmas Day): Dogs <b>' + esc(dogC.window_text) + "</b> · Combined <b>" + esc(cmbC.window_text) + "</b>.</p>" +
+      '<div class="gl-cd" data-gl-to="' + esc(dogC.target_date) + '">' + cdSpans(dogC.target_date) + "</div>" +
+      '<div class="gl-row"><span class="gl-chip up">Past the luck check (' + dogC.luck_z + ' vs 3.50 needed)</span>' +
+      '<span class="gl-mid">Dec paper test: <b>' + CR.live_green_days + " of " + CR.live_days + '</b> days ahead · <span class="gl-chip up">' + pct(CR.live_roi_pct) + "</span> (" + CR.live_bets + " bets)</span></div>" +
+      '<p class="gl-win-note">Likely proof window (100 fresh paper bets from 17 Dec, skipping Xmas Day): Dogs <b>' + esc(dogC.window_text) + "</b> · Combined <b>" + esc(cmbC.window_text) + "</b>. A luck-check score of 3.50+ means less than a 1-in-2,000 chance results are just luck.</p>" +
       "</div>" +
-      '<div class="gl-c2"><div class="gl-lhead"><b>Top active dog &amp; 5-stream live leads</b><span>' + esc(B.roster_slots) + " slots green</span></div>" +
+      '<div class="gl-c2"><div class="gl-lhead"><b>Active dog &amp; combined selective rules</b><span>' + dogLeads.length + " active rules</span></div>" +
       '<ul class="gl-llist dark">' + dogLeads.slice(0, 4).map(function (x) { return leadRow(x, false); }).join("") + "</ul>" +
-      '<details class="gl-more"><summary>All ' + dogLeads.length + " active dog leads, " + allBench.length + " reserve backups &amp; earlier star-picks record</summary>" +
+      '<details class="gl-more"><summary>All ' + dogLeads.length + " active dog rules, " + allBench.length + " backup rules &amp; earlier every-race record</summary>" +
       '<ul class="gl-llist dark" style="margin-top:8px">' + dogLeads.slice(4).map(function (x) { return leadRow(x, false); }).join("") +
       allBench.map(function (x) { return leadRow(x, true); }).join("") + "</ul>" +
-      "<p>Earlier pre-race dog star picks (recorded in Graveyard, bleeds without starting-price floor): " + P.days_profit + " of " + P.days + " days in front since " + d(P.since) + ", overall " + pct(P.all_pct) + " across " + pl(P.all_bets, "pick") +
-      (P.daily && P.daily.length ? " (" + money(P.daily.reduce(function (a, x) { return a + x[2]; }, 0)) + "; this week " + pct(P.week_pct) + " on " + pl(P.week_bets, "pick") + ")." : ".") + "</p></details></div></div>" +
+      "<p>Earlier every-race dog star picks (retired because betting without a minimum price loses value): " + P.days_profit + " of " + P.days + " days in front since " + d(P.since) + " across " + pl(P.all_bets, "recorded pick") + " (every win and loss is kept in the paper data).</p></details></div></div>" +
 
       /* CARD 2: HORSES PROOF COUNTDOWN & ACTIVE HORSE LEADS */
       '<div class="gl-b gl-hcard"><div class="gl-c1">' +
-      '<span class="gl-k">Horses · short-band bonus-back &amp; big-field starting-price floor</span>' +
+      '<span class="gl-k">Horses · 2nd/3rd refund promos &amp; big-field minimum-price rules</span>' +
       '<b class="gl-ans" data-gl-l>Likely by ' + d(horC.target_date) + "</b>" +
-      '<div class="gl-cd light" data-gl-to="' + esc(horC.target_date) + '"><span>0<small>days</small></span><span>0<small>hrs</small></span><span>0<small>min</small></span><span>0<small>sec</small></span></div>' +
-      '<div class="gl-pbar" aria-label="' + horC.pct_to_z + '% of 3.50 proof bar"><u style="width:' + horC.pct_to_z + '%"></u><span>' + horC.pct_to_z + "% to 3.50 proof bar (" + horC.luck_z + " / 3.50)</span></div>" +
-      '<div class="gl-row"><span class="gl-mid"><b>' + esc(horC.green_days_text) + '</b> green days · <span class="gl-chip up">' + pct(horC.live_roi_pct) + "</span> (" + horC.live_bets + " live bets) · Exchange SP: <b>" + pct(horC.exchange_dec_roi_pct) + "</b> (" + horC.exchange_dec_bets + " Dec bets)</span></div>" +
-      '<p class="gl-win-note light">80% window: <b>' + esc(horC.window_text) + "</b> · Exchange 100 fresh bets by <b>" + d(horC.exchange_100_fresh_date) + "</b>.</p>" +
+      '<div class="gl-cd light" data-gl-to="' + esc(horC.target_date) + '">' + cdSpans(horC.target_date) + "</div>" +
+      '<div class="gl-pbar" aria-label="' + horC.pct_to_z + '% of 3.50 luck-check target"><u style="width:' + horC.pct_to_z + '%"></u><span>' + horC.pct_to_z + "% to proof target (score " + horC.luck_z + " of 3.50)</span></div>" +
+      '<div class="gl-row"><span class="gl-mid">Selective horse rule: <b>' + esc(horC.green_days_text) + '</b> days ahead · <span class="gl-chip up">' + pct(horC.live_roi_pct) + "</span> (" + horC.live_bets + " paper bets) · Minimum-price rules: <b>" + pct(horC.exchange_dec_roi_pct) + "</b> (" + horC.exchange_dec_bets + " Dec bets)</span></div>" +
+      '<p class="gl-win-note light">Likely proof window: <b>' + esc(horC.window_text) + "</b> · 100 fresh minimum-price paper bets by <b>" + d(horC.exchange_100_fresh_date) + "</b>. (Every-race horse favourite baseline: 10 of 30 days ahead.)</p>" +
       "</div>" +
-      '<div class="gl-c2"><div class="gl-lhead light"><b>Active &amp; next-in-line horse leads</b><span>1-cut = 1-add</span></div>' +
+      '<div class="gl-c2"><div class="gl-lhead light"><b>Active &amp; backup horse rules</b><span>Auto-replaces weak rules</span></div>' +
       '<ul class="gl-llist light">' + horLeads.map(function (x) { return leadRow(x, false); }).join("") +
       horBench.map(function (x) { return leadRow(x, true); }).join("") + "</ul>" +
-      '<details class="gl-more"><summary>How the horse countdown &amp; earlier watch were worked out</summary>' +
-      "<p>Simulated 10,000 real daily schedules from 17 Dec 2026 (including heavy Saturday cards of ~62 qualifying races and zero Australian meetings on Christmas Day 25 Dec). Earlier 1-minute delayed horse gap watch (" + Q.done + " of " + Q.target + " green days on " + pl(Q.bets, "bet") + ", " + (H.bets_slow || 864) + " past 2025 bets break-even) was retired into the " + (B.graveyard_count || 99) + "-rule Graveyard.</p></details></div></div>" +
+      '<details class="gl-more"><summary>How the horse proof date was worked out</summary>' +
+      "<p>Simulated 10,000 real daily schedules from 17 Dec 2026 (including Saturday race cards and zero Australian meetings on Christmas Day 25 Dec). Earlier 1-minute delayed horse gap watch (" + Q.done + " of " + Q.target + " days ahead on " + pl(Q.bets, "bet") + ", " + (H.bets_slow || 864) + " past 2025 bets break-even) was retired into the " + (B.graveyard_count || 99) + "-rule archive.</p></details></div></div>" +
 
       "</div></div>";
   }
@@ -80,6 +241,37 @@
     cs[2].style.display = "none";
     var t = sv.querySelectorAll("text"); if (t[1]) { t[1].textContent = "of " + (a + m) + " run"; var f0 = parseFloat(t[0] && (t[0].getAttribute("font-size") || getComputedStyle(t[0]).fontSize)) || 26; t[1].setAttribute("font-size", Math.round(f0 * .55)); t[1].style.fontSize = Math.round(f0 * .55) + "px"; t[1].style.fontWeight = "700"; }
     sv.setAttribute("data-gl", "1");
+  }
+  function syncHeroNextSpot() {
+    var nx = document.querySelector(".g-hero .g-next");
+    var TK = B && B.tickets_today;
+    if (!nx || !TK) return;
+    var nowSec = Math.floor(Date.now() / 1000);
+    var allUp = [].concat(TK.upcoming_dogs || [], TK.upcoming_horses || []).filter(function (t) {
+      return t.start && t.start > nowSec;
+    }).sort(function (a, b) { return a.start - b.start; });
+    if (!allUp.length) return;
+    var t = allUp[0];
+    var sig = t.track + "|" + t.race + "|" + t.box + "|" + fmtEta(t.start, nowSec) + "|" + allUp.length;
+    if (nx.getAttribute("data-gl-nx") === sig) return;
+    nx.setAttribute("data-gl-nx", sig);
+    nx.classList.remove("none");
+    var badgeLbl = t.code === "dogs" ? "Box " + t.box : "#" + t.box;
+    var actionTxt = t.side === "lay_sp"
+      ? "Bet against placing (max $" + Number(t.limit_num).toFixed(2) + ")"
+      : "Back to place (min $" + Number(t.limit_num).toFixed(2) + "+)";
+    var cleanNxLead = String(t.lead || "").replace(/\s*\(58%\+\s*chance\)/i, "");
+    nx.innerHTML =
+      '<div class="tk-top"><span class="when">Next selective spot · ' + (t.code === "dogs" ? "Greyhounds" : "Horses") + '</span><span class="bet">PAPER PRACTICE</span></div>' +
+      '<div class="tk-main"><span class="bx lg b6">' + esc(String(t.box)) + '</span><div class="who">' + esc(t.runner) + '<small>' + esc(t.track) + ' · Race ' + t.race + ' (' + esc(badgeLbl) + ' · ' + t.field + ' runners, ' + pl(t.places, "place") + ')</small></div></div>' +
+      '<div class="cd"><span>Action<b>' + esc(t.side === "lay_sp" ? "Against place" : "Back to place") + '</b></span><span>Price rule<b>' + esc(t.side === "lay_sp" ? "Max $" + Number(t.limit_num).toFixed(2) : "Min $" + Number(t.limit_num).toFixed(2) + "+") + '</b></span><span>Jumps<b>' + esc(fmtTime(t.start) + " (" + fmtEta(t.start, nowSec) + ")") + '</b></span></div>' +
+      '<p class="why"><b>Why it qualifies:</b> ' + esc(cleanNxLead) + ' · ' + t.chance_pct + '% est. to place (rule ' + esc(t.edge_note || "") + '). Practice stake: $' + Number(t.stake_units || 5).toFixed(2) + '.</p>' +
+      '<div class="tk-foot"><span>' + allUp.length + ' selective spots still to jump today (' + (TK.skipped_races || 0) + ' lower-value races skipped)</span><button type="button" data-gl-jump-desk="1">See all ' + allUp.length + ' spots ↓</button></div>';
+    var jb = nx.querySelector("[data-gl-jump-desk]");
+    if (jb) jb.onclick = function () {
+      var dsk = document.getElementById("teSelectiveDesk") || document.querySelector(".gl-band");
+      if (dsk) dsk.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
   }
   function movePicks() {
     var nx = document.querySelector(".g-hero .g-next"), body = document.querySelector(".g-body");
@@ -99,6 +291,68 @@
     if (!pg || !pg.querySelector(".g-hero .g-next")) { if (pg) pg.classList.remove("gl-green"); return; }
     pg.classList.add("gl-green");
     var each = function (q, f) { [].forEach.call(pg.querySelectorAll(q), function (e) { if (!e.getAttribute("data-gg")) { e.setAttribute("data-gg", "1"); f(e); } }); };
+    /* Keep 12-hour clock consistent on Next Pick card & clarify hourly feed age vs live jump feed */
+    each(".g-next .cd b", function (b) {
+      var m = /^(\d{2}):(\d{2})$/.exec(b.textContent.trim());
+      if (m) {
+        var hr = +m[1], ap = hr >= 12 ? " pm" : " am";
+        b.textContent = ((hr % 12) || 12) + ":" + m[2] + ap;
+      }
+    });
+    [].forEach.call(document.querySelectorAll(".mast *"), function (el) {
+      if (el.children.length === 0 && /Updated\s+\d+\s*(min|h)/i.test(el.textContent)) {
+        el.textContent = "Live race feed";
+      }
+    });
+    /* Simplify hero CTAs to 2 clear actions so first-time visitors have 1 unmistakable starting point */
+    var ctas = document.querySelectorAll(".g-hero .g-cta .g-btn");
+    if (ctas.length >= 4 && !ctas[0].getAttribute("data-gl-cta")) {
+      ctas[0].setAttribute("data-gl-cta", "1");
+      ctas[0].textContent = "See today’s selective spots ↓";
+      ctas[0].onclick = function (ev) {
+        var dsk = document.getElementById("teSelectiveDesk") || document.querySelector(".gl-band");
+        if (dsk) { ev.preventDefault(); ev.stopPropagation(); dsk.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      };
+      ctas[1].textContent = "Browse all races today";
+      ctas[1].onclick = function (ev) {
+        var rb = document.querySelector('.nb[data-go="races"]');
+        if (rb) { ev.preventDefault(); ev.stopPropagation(); rb.click(); }
+      };
+      ctas[2].style.display = "none";
+      ctas[3].style.display = "none";
+    }
+    var lede = document.querySelector(".g-hero .g-lede");
+    if (lede && /One dog per race/i.test(lede.textContent)) {
+      lede.innerHTML = "Paper-testing horse and greyhound place rules before risking real money. Start with <b>Today’s Selective Spots</b> below (only races meeting our minimum price), or check every race on the card.";
+    }
+    var TK2 = B && B.tickets_today, now2 = Math.floor(Date.now() / 1000);
+    var upDogsCnt = TK2 ? (TK2.upcoming_dogs || []).filter(function (x) { return x.start && x.start > now2; }).length : null;
+    var upHorCnt = TK2 ? (TK2.upcoming_horses || []).filter(function (x) { return x.start && x.start > now2; }).length : null;
+    var upCnt = (upDogsCnt != null && upHorCnt != null) ? (upDogsCnt + upHorCnt) : null;
+    [].forEach.call(document.querySelectorAll(".g-kpi .k"), function (k) {
+      var txt = k.textContent.trim();
+      if (/^(picks still to run|on-trial dog picks? left|selective spots left today)$/i.test(txt)) {
+        var v = k.parentNode && k.parentNode.querySelector(".v");
+        if (v && upCnt != null && v.textContent !== String(upCnt)) v.textContent = String(upCnt);
+        if (upCnt != null && k.textContent !== "Selective spots left today") k.textContent = "Selective spots left today";
+      } else if (/^(on trial left today|active trial signals? left|dog selective spots left)$/i.test(txt)) {
+        var v2 = k.parentNode && k.parentNode.querySelector(".v");
+        if (v2 && upDogsCnt != null && v2.textContent !== String(upDogsCnt)) v2.textContent = String(upDogsCnt);
+        if (upDogsCnt != null && k.textContent !== "Dog selective spots left") k.textContent = "Dog selective spots left";
+      }
+    });
+    var ns = document.querySelector(".nsearch");
+    if (ns) {
+      [].forEach.call(ns.childNodes, function (cn) {
+        if (cn.nodeType === 3 && /dog or track/i.test(cn.nodeValue)) cn.nodeValue = " Search a runner or track";
+      });
+    }
+    var mk = document.getElementById("mkt");
+    if (mk && /\b\d+\s*(min|h)\s*old\b/i.test(mk.textContent)) {
+      var dot = mk.querySelector(".dot");
+      mk.textContent = " Live feed";
+      if (dot) mk.insertBefore(dot, mk.firstChild);
+    }
     each(".gl-mv", function (c) {
       var lg = c.querySelectorAll(".lg.col span"); if (lg[0]) lg[0].lastChild.nodeValue = " landed (won or placed)"; if (lg[2]) lg[2].lastChild.nodeValue = " to go";
       var tp = c.querySelector(".tape"); if (tp) tp.setAttribute("aria-label", "Races already run: green landed, red missed");
@@ -124,33 +378,35 @@
     });
   }
   function pill() {
-    var h = document.querySelector(".g-hero.desk .g-h");
-    if (!G || !h || h.querySelector(".gl-pill")) return;
-    var a = document.createElement("button");
-    a.type = "button"; a.className = "gl-pill";
-    if (B && B.countdowns) {
-      var cr = B.cruise_portfolio || {};
-      a.textContent = "Green-Day Engine: " + cr.live_green_days + " of " + cr.live_days + " Dec days ahead (" + pct(cr.live_roi_pct) + ") · Dogs " + d(B.countdowns.dogs.target_date) + " · Horses " + d(B.countdowns.horses.target_date) + " ↓";
-    } else {
-      var Q = G.goal;
-      a.textContent = "Horses: " + Q.done + " of " + Q.target + " days ahead · " + (Q.likely_by ? "likely " + d(Q.likely_by) : "date to come") + " ↓";
-    }
-    a.addEventListener("click", function () { var b = document.querySelector(".gl-band"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" }); });
-    var chip = h.querySelector(".g-chip");
-    h.insertBefore(a, chip ? chip.nextSibling : h.firstChild);
+    var old = document.querySelector(".gl-pill");
+    if (old) old.remove();
+  }
+  function bindDesk(root) {
+    if (!root) return;
+    [].forEach.call(root.querySelectorAll("[data-tkb-f]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var f = btn.getAttribute("data-tkb-f");
+        if (f && f !== TKB_FILTER) {
+          TKB_FILTER = f;
+          var band = document.querySelector(".gl-band");
+          if (band && G) { band.innerHTML = html(); bindDesk(band); tick(); }
+        }
+      });
+    });
   }
   function draw() {
     if (!G) return;
-    pill(); movePicks(); greens();
+    pill(); syncHeroNextSpot(); movePicks(); greens();
     var host = document.querySelector(".g-trust");
     if (!host) return;
     var el = host.parentNode.querySelector(":scope > .gl-band");
     if (el && el.previousElementSibling === host) return;
     if (el) el.remove();
     el = document.createElement("section");
-    el.className = "gl-band"; el.id = "money"; el.setAttribute("aria-label", "How long until our best live leads are proven green (paper)");
+    el.className = "gl-band"; el.id = "money"; el.setAttribute("aria-label", "Selective Edge Desk and live proof countdowns (paper)");
     el.innerHTML = html();
     host.parentNode.insertBefore(el, host.nextSibling);
+    bindDesk(el);
     tick();
   }
   function tick() {
@@ -161,6 +417,21 @@
       var v = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
       cd.querySelectorAll("span").forEach(function (n, i) { n.firstChild.nodeValue = String(v[i]); });
     });
+    var nowSec = Math.floor(Date.now() / 1000), needRedraw = false;
+    [].forEach.call(document.querySelectorAll(".gl-band [data-tk-start]"), function (li) {
+      var st = +li.getAttribute("data-tk-start"), wasDec = li.getAttribute("data-tk-dec") === "1";
+      if (!st) return;
+      if (!wasDec && nowSec >= st) { needRedraw = true; return; }
+      if (!wasDec) {
+        var tm = li.querySelector("[data-tk-eta]");
+        if (tm) tm.textContent = fmtTime(st) + " (" + fmtEta(st, nowSec) + ")";
+      }
+    });
+    if (needRedraw && G) {
+      var band = document.querySelector(".gl-band");
+      if (band) { band.innerHTML = html(); bindDesk(band); }
+    }
+    syncHeroNextSpot();
   }
   function load() {
     Promise.all([

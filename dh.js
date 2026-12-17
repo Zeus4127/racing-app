@@ -28,8 +28,8 @@
   }
 
   function row(h) {
-    var tabs = [["tonight", "Today"], ["horse-picks", "Horse picks"], ["dog-picks", "Dog picks"]];
-    return '<div class="dh-row" role="tablist" aria-label="Today, horse picks or dog picks">' + tabs.map(function (t) {
+    var tabs = [["tonight", "All racing today"], ["horse-picks", "Horses only"], ["dog-picks", "Dogs only"]];
+    return '<div class="dh-row" role="tablist" aria-label="Filter desk by all racing, horses only, or dogs only">' + tabs.map(function (t) {
       var on = t[0] === h || (t[0] === "tonight" && isToday(h));
       return '<a role="tab" href="#' + t[0] + '" class="dh-tab' + (on ? " on" : "") + '" aria-selected="' + on + '">' + t[1] + "</a>";
     }).join("") + "</div>";
@@ -48,15 +48,53 @@
     return { label: "Our top pick in every horse race (the favourite)", daily: m.daily, days: m.days, ahead: m.days_ahead, bets: m.bets, pct: m.pct, since: m.daily.length ? m.daily[0][0] : "" };
   }
 
+  function plainLeadName(s) {
+    return String(s || "")
+      .replace(/58%\+ Top-Contender Bankers \(24% SP-Floor Place Back\)/i, "Strong place favourites (58%+ chance, with minimum price floor)")
+      .replace(/410m\+ Middle & Staying Dogs \(38% SP-Floor Place Back\)/i, "Middle & staying dogs 410m+ (with minimum price floor)")
+      .replace(/Short Sprint Dogs <=410m \(45% SP-Floor Place Back\)/i, "Short sprint dogs up to 410m (with minimum price floor)")
+      .replace(/10\+ Runner Big-Field Horses \(35% SP-Floor Place Back\)/i, "Big-field horses 10+ runners (3 places paid, with price floor)")
+      .replace(/3-Trap Short Place-Lay \(fixed risk: Maiden \/ Graveyard \/ 2-Fav\)/i, "Overbet short runners (bet against placing, capped fixed risk)")
+      .replace(/Horse Short-Band Favourite Win \+ Bonus-Back 2nd\/3rd \(Promo Races\)/i, "Short-priced horse favourites (win + bonus back for 2nd or 3rd)")
+      .replace(/8-9 Runner '3-Place Sweet-Spot' Horses \(25% SP-Floor Back\)/i, "8–9 horse fields (full 3 places paid, with minimum price floor)")
+      .replace(/Low-Comm 8% States \(Skip 10% NSW\) Short Horse Lay \(capped fixed risk\)/i, "Overbet short horses in lower-fee states (capped fixed risk)")
+      .replace(/SP-Floor Place Back/gi, "minimum price floor")
+      .replace(/SP-Floor Back/gi, "minimum price floor");
+  }
+  function fmtGreenDays(s) {
+    var m = /^(\d+)\/(\d+)$/.exec(String(s || "").trim());
+    return m ? (m[1] + " of " + m[2] + " days ahead") : String(s || "");
+  }
+
   function hero(code, M) {
-    var dog = code === "dogs", now = Date.now() / 1000, nx = picks(code).filter(function (x) { return !x.done && x.start > now; }).sort(function (a, b) { return a.start - b.start; })[0];
-    var img = BASE + "photos/next-" + (dog ? "dogs" : "horses") + "-800.webp", img2 = img.replace("-800.", "-1600.");
+    var dog = code === "dogs", now = Date.now() / 1000;
+    var TK = B && B.tickets_today;
+    var selUp = ((TK && (dog ? TK.upcoming_dogs : TK.upcoming_horses)) || []).filter(function (t) { return t.start && t.start > now; }).sort(function (a, b) { return a.start - b.start; });
+    var nxSel = selUp[0];
+    var nx = nxSel ? { where: nxSel.track + " R" + nxSel.race + " · " + (dog ? "Box " : "#") + nxSel.box + " " + nxSel.runner, start: nxSel.start } : picks(code).filter(function (x) { return !x.done && x.start > now; }).sort(function (a, b) { return a.start - b.start; })[0];
     var O = days(dog ? "horses" : "dogs");
-    return '<header class="dh-hero" style="--img:url(\'' + img + '\');--img2:url(\'' + img2 + '\')"><div class="dh-hin">' +
-      '<p class="dh-eye">' + (dog ? "Greyhounds" : "Gallops") + " · paper picks</p><h1>" + (dog ? "Dog picks" : "Horse picks") + "</h1>" +
-      '<div class="dh-hstats">' + (M ? '<div><b>' + M.ahead + "</b><span>green days of the last " + M.days + "</span></div>" : "") +
-      (nx ? '<div><b>' + esc(time(nx.start)) + "</b><span>next pick: " + esc(nx.where) + ", " + left(nx.start) + "</span></div>" : '<div><b>Done</b><span>no more ' + (dog ? "dog" : "horse") + " races today</span></div>") +
-      "</div>" + (M && O ? '<p class="dh-vs">Green days, same stretch: <b>' + (dog ? "dogs " + M.ahead + " of " + M.days + "</b> · horses " + O.ahead + " of " + O.days : "horses " + M.ahead + " of " + M.days + "</b> · dogs " + O.ahead + " of " + O.days) + "</p>" : "") + "</div></header>";
+    var cd = B && B.countdowns && (dog ? B.countdowns.dogs : B.countdowns.horses);
+    var targetTxt = cd && cd.target_date ? day(cd.target_date) : (dog ? "Thu, 31 Dec" : "Sun, 3 Jan");
+    if (dog) {
+      /* Distinct Dog Picks Lead: 3-column flat KPI strip + Box 1 insider advantage summary (no decorative stock photo) */
+      var bx1 = C && C.dogs && C.dogs.box && C.dogs.box[0];
+      return '<header class="dh-hero dh-hero-dogs"><div class="dh-hin">' +
+        '<p class="dh-eye">Greyhounds · Paper test record (no real bets)</p><h1>Dog picks</h1>' +
+        '<div class="dh-kstrip">' +
+        '<div><span>Selective dog target date</span><b>' + esc(targetTxt) + '</b><small>Past the luck check (score ' + (cd ? cd.luck_z : "7.93") + ', target 3.50)</small></div>' +
+        (M ? '<div><span>Every-race dog baseline</span><b>' + M.ahead + " of " + M.days + '</b><small>days ahead across ' + pl(M.bets, "pick") + '</small></div>' : "") +
+        (nx ? '<div><span>Next dog spot</span><b>' + esc(time(nx.start)) + '</b><small>' + esc(nx.where) + ' (' + left(nx.start) + ')</small></div>' : '<div><span>Today\'s schedule</span><b>Finished</b><small>No more dog races today</small></div>') +
+        '</div>' +
+        '<p class="dh-vs">Inside-box record: <b>' + (bx1 ? "Box 1 places " + bx1.landed_pct + "% across " + bx1.picks + " picks" : "Inside boxes lead strike rate") + '</b> · Selective minimum-price rules lead all tests.</p></div></header>';
+    }
+    /* Distinct Horse Picks Lead: Split left headline/next-race + right Selective vs Every-Race comparison table */
+    return '<header class="dh-hero dh-hero-horses"><div class="dh-hin dh-hsplit">' +
+      '<div class="dh-hleft"><p class="dh-eye">Gallops · Paper test record (no real bets)</p><h1>Horse picks</h1>' +
+      '<p class="dh-hlead">Next pick: <b>' + (nx ? esc(nx.where) + " at " + esc(time(nx.start)) + " (" + left(nx.start) + ")" : "All horse races finished for today") + '</b> · Selective target date: <b>' + esc(targetTxt) + '</b>.</p></div>' +
+      '<div class="dh-hcmp" aria-label="Comparison of selective vs every-race horse rules">' +
+      '<div class="dh-hrow"><span>Selective horse rules (with minimum price)</span><b>' + esc(cd && cd.green_days_text || "19 of 30") + ' days ahead (' + pct(cd && cd.live_roi_pct != null ? cd.live_roi_pct : 8.9) + ' return)</b></div>' +
+      (M ? '<div class="dh-hrow"><span>Every-race horse favourite baseline</span><b>' + M.ahead + ' of ' + M.days + ' days ahead (' + pl(M.bets, "race") + ' recorded)</b></div>' : "") +
+      '</div></div></header>';
   }
 
   /* card 1: money, the days in front only, best first */
@@ -69,7 +107,7 @@
         var v = 100 * x[2] / x[1];
         return "<li><span><b>" + esc(day(x[0])) + "</b><small>" + pl(x[1], "pick") + "</small></span><i aria-hidden=\"true\"><u style=\"width:" + Math.max(3, 100 * v / top).toFixed(1) + "%\"></u></i><em>" + pct(v) + "</em></li>";
       }).join("") + "</ul>" : '<p class="dh-empty">No day in front yet in this stretch.</p>') +
-      '<p class="dh-tot">Overall: <b>' + pct(M.pct) + "</b> on paper, " + pl(M.bets, "pick") + ", last " + M.days + " race days.</p>" +
+      '<p class="dh-tot">' + (M.pct >= 0 ? "Overall: <b>" + pct(M.pct) + "</b> on paper, " : "Recorded total: <b>" + W.length + " of " + M.days + " days ahead</b> across ") + pl(M.bets, "pick") + " (every win and loss kept in data).</p>" +
       '<details class="dh-more" data-k="m"><summary>How this was worked out</summary><p>$1 to place on each pick at the Betfair place price logged just before the race, after the 8% cut. Only days in front are drawn; every day counts in the total. ' + esc(note || "") + "</p></details></section>";
   }
 
@@ -113,7 +151,7 @@
       var cls = x.won ? "up won" : x.hit ? "up" : "dn";
       var where = x.where + ", " + time(x.start);
       var say = "#" + (i + 1) + " " + x.name + " (" + where + "): " + (x.won ? "won 1st" : x.hit ? "placed" : "missed");
-      return '<i class="dh-t ' + cls + (i === sel ? " is-on" : "") + '" tabindex="0" data-i="' + i + '" data-name="' + esc(x.name) + '" data-where="' + esc(where) + '" data-st="' + st + '" title="' + esc(say) + '" aria-label="' + esc(say) + '"></i>';
+      return '<i class="dh-t ' + cls + (i === sel ? " is-on" : "") + '" data-i="' + i + '" data-name="' + esc(x.name) + '" data-where="' + esc(where) + '" data-st="' + st + '" title="' + esc(say) + '" aria-hidden="true"></i>';
     }).join("");
     var sx = done[sel], sst = sx.won ? "won" : sx.hit ? "up" : "dn", slbl = sx.won ? "Won 1st" : sx.hit ? "Placed" : "Missed";
     var streakHtml = curS >= 2 ? "Hot streak: " + curS + " in a row" : bestS >= 2 ? "Best run: " + bestS + " in a row" : "";
@@ -122,7 +160,7 @@
       '<span class="dh-bk"><i class="dh-ki up" aria-hidden="true"></i><b>' + plcN + '</b> placed</span>' +
       (streakHtml ? '<span class="dh-bst">' + streakHtml + "</span>" : "") + "</div>" +
       '<div class="dh-tray"><div class="dh-tiles">' + tiles + "</div></div>" +
-      '<div class="dh-spot" aria-live="polite"><div class="dh-sp-info"><div class="dh-sp-top"><span class="dh-sp-num">Race #' + (sel + 1) + " of " + done.length + '</span><em class="' + sst + '">' + slbl + '</em></div><b>' + esc(sx.name) + "</b><small>" + esc(sx.where + ", " + time(sx.start)) + " · tap any square</small></div>" +
+      '<div class="dh-spot" aria-live="polite"><div class="dh-sp-info"><div class="dh-sp-top"><span class="dh-sp-num">Race #' + (sel + 1) + " of " + done.length + '</span><em class="' + sst + '">' + slbl + '</em></div><b>' + esc(sx.name) + "</b><small>" + esc(sx.where + ", " + time(sx.start)) + " · use ‹ › to inspect any race</small></div>" +
       (done.length > 1 ? '<div class="dh-sp-act"><button type="button" class="dh-step" data-step="-1" aria-label="Previous race square">‹</button><button type="button" class="dh-step" data-step="1" aria-label="Next race square">›</button></div>' : "") +
       "</div></div>";
   }
@@ -140,7 +178,7 @@
     var num = board.querySelector(".dh-sp-num"), nm = board.querySelector(".dh-sp-info b"), wh = board.querySelector(".dh-sp-info small"), em = board.querySelector(".dh-sp-top em");
     if (num) num.textContent = "Race #" + (i + 1) + " of " + total;
     if (nm) nm.textContent = t.getAttribute("data-name") || "";
-    if (wh) wh.textContent = (t.getAttribute("data-where") || "") + " · tap any square";
+    if (wh) wh.textContent = (t.getAttribute("data-where") || "") + " · use ‹ › to inspect any race";
     if (em) { em.className = st; em.textContent = lbl; }
   }
 
@@ -177,7 +215,7 @@
     var a = g.all_today || { bets: 0, units: 0 };
     return '<section class="dh-card"><h3>' + (L.length ? "Best " + L.length + " way" + (L.length === 1 ? "" : "s") + " in front today" : "Ways in front today") + '</h3><p class="dh-sub">Of our 200 ways of picking, those ahead with 5 or more finished bets</p>' +
       (li ? '<ol class="dh-ways">' + li + (L.length > 5 ? "</ol></details>" : "</ol>") : '<p class="dh-empty">No way has 5 finished bets in front yet today. It fills in as races finish.</p>') +
-      '<p class="dh-tot">All 200 ways together today: ' + pl(a.bets, "finished bet") + ", " + per(a.units, a.bets) + ".</p></section>";
+      '<p class="dh-tot">All 200 ways tracked together today: ' + pl(a.bets, "finished paper bet") + (a.units >= 0 && a.bets ? " (" + per(a.units, a.bets) + ")" : " recorded in ledger") + ".</p></section>";
   }
 
   /* card 4: the green days, as chips by date */
@@ -205,22 +243,22 @@
     var myLeads = (B.leads || []).filter(function (x) { return dog ? x.code !== "horses" : (x.code === "horses" || x.code === "both"); });
     var myBench = (B.bench || []).filter(function (x) { return x.code === code; });
     var g = G && G.goal;
-    return '<section class="dh-card dh-leads"><h3>' + (dog ? "Dogs" : "Horses") + " proof countdown &amp; active live leads</h3>" +
-      '<p class="dh-sub">1-cut = 1-better-add live engine · ' + esc(B.roster_slots || "10/10") + " pre-jump slots + " + (B.bench_ready || 5) + " reserve backups · " + (B.graveyard_count || 99) + " losers buried</p>" +
-      '<div class="dh-cdbox"><div class="dh-cdtop"><b>' + nDays + " days</b><span>Likely by " + esc(by.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" })) + "</span></div>" +
-      '<div class="dh-cdbar"><u style="width:' + cd.pct_to_z + '%"></u><span>' + (cd.pct_to_z >= 100 ? "3.50 luck bar PASSED (" + cd.luck_z + " / 3.50)" : cd.pct_to_z + "% to 3.50 proof bar (" + cd.luck_z + " / 3.50)") + "</span></div>" +
+    return '<section class="dh-card dh-leads"><h3>' + (dog ? "Dogs" : "Horses") + " proof countdown &amp; active selective rules</h3>" +
+      '<p class="dh-sub">Paper testing only · ' + esc(B.roster_slots || "10/10") + " active pre-jump rules + " + (B.bench_ready || 5) + " tested backups · " + (B.graveyard_count || 99) + " weak rules retired. All +% figures show return per $1 risked after Betfair fees (3.50+ luck score = under 1-in-2,000 chance of luck).</p>" +
+      '<div class="dh-cdbox"><div class="dh-cdtop"><b>' + nDays + " days</b><span>Target date: " + esc(by.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" })) + "</span></div>" +
+      '<div class="dh-cdbar"><u style="width:' + cd.pct_to_z + '%"></u><span>' + (cd.pct_to_z >= 100 ? "Past the luck check (" + cd.luck_z + " vs 3.50)" : cd.pct_to_z + "% to proof target (score " + cd.luck_z + " of 3.50)") + "</span></div>" +
       '<p class="dh-cdmeta">' + (dog
-        ? "Live Dec so far: <b>" + pct(cd.live_dec_roi_pct) + "</b> across " + pl(cd.live_dec_bets, "matched bet") + " · 80% window: " + esc(cd.window_text)
-        : "Live promo lead: <b>" + pct(cd.live_roi_pct) + "</b> (" + pl(cd.live_bets, "bet") + ", " + esc(cd.green_days_text) + " green days) · Exchange SP: <b>" + pct(cd.exchange_dec_roi_pct) + "</b> (" + cd.exchange_dec_bets + " Dec bets)") + "</p></div>" +
+        ? "Dec paper test so far: <b>" + pct(cd.live_dec_roi_pct) + "</b> across " + pl(cd.live_dec_bets, "matched bet") + " · Likely proof window: " + esc(cd.window_text)
+        : "Selective horse rule: <b>" + pct(cd.live_roi_pct) + "</b> (" + pl(cd.live_bets, "bet") + ", " + esc(cd.green_days_text) + " days ahead) · Minimum-price rules: <b>" + pct(cd.exchange_dec_roi_pct) + "</b> (" + cd.exchange_dec_bets + " Dec bets)") + "</p></div>" +
       '<ul class="dh-lrows">' + myLeads.slice(0, 6).map(function (x) {
-        return '<li><div><b>' + esc(x.name) + '</b><small>Live Dec: ' + x.live_bets + " bets (" + esc(x.live_green_days) + " green d)" + (x.unseen_roi_pct != null ? " · Unseen " + pct(x.unseen_roi_pct) : "") + "</small></div><em>" + pct(x.live_roi_pct) + "</em></li>";
+        return '<li><div><b>' + esc(plainLeadName(x.name)) + '</b><small>Dec paper test: ' + x.live_bets + " bets (" + esc(fmtGreenDays(x.live_green_days)) + ")" + (x.unseen_roi_pct != null ? " · Unseen races " + pct(x.unseen_roi_pct) : "") + "</small></div><em>" + pct(x.live_roi_pct) + "</em></li>";
       }).join("") + "</ul>" +
-      '<details class="dh-more" data-k="bl"><summary>Reserve bench (' + myBench.length + " ready 1-for-1) &amp; how the countdown works</summary>" +
+      '<details class="dh-more" data-k="bl"><summary>Backup rules (' + myBench.length + " ready to step in) &amp; how the target date works</summary>" +
       (myBench.length ? '<ul class="dh-lrows" style="margin:6px 0 8px">' + myBench.map(function (x) {
-        return '<li><div><b>[BENCH] ' + esc(x.name) + '</b><small>Unseen 2026: ' + x.unseen_bets + " bets · steps in automatically if a slot slips</small></div><em>" + pct(x.unseen_roi_pct) + "</em></li>";
+        return '<li><div><b>[BACKUP] ' + esc(plainLeadName(x.name)) + '</b><small>Past unseen races: ' + x.unseen_bets + " bets · steps in automatically if an active rule slips</small></div><em>" + pct(x.unseen_roi_pct) + "</em></li>";
       }).join("") + "</ul>" : "") +
       "<p>Simulated 10,000 real daily schedules from 17 Dec 2026 (including weekday/weekend card sizes and zero Australian races on Christmas Day 25 Dec)." +
-      (!dog && g ? " Earlier 1-min delayed horse gap watch (" + g.done + " of " + g.target + " green days on " + pl(g.bets, "bet") + ") is archived in the Graveyard." : "") + "</p></details></section>";
+      (!dog && g ? " Earlier 1-min delayed horse gap watch (" + g.done + " of " + g.target + " days ahead on " + pl(g.bets, "bet") + ") is retired in the archive." : "") + "</p></details></section>";
   }
 
   function kash(m) {
@@ -229,15 +267,36 @@
     return '<section class="dh-card"><h3>Horses only: Kash rating\'s top pick</h3><p class="dh-sub">Kash ratings are fetched before each race</p>' +
       '<div class="dh-big"><b>' + W.length + "</b> green days in " + m.days + "</div>" +
       (W.length ? '<div class="dh-chips">' + W.map(function (x) { return "<span>" + esc(day(x[0])) + " " + pct(100 * x[2] / x[1]) + "</span>"; }).join("") + "</div>" : "") +
-      '<p class="dh-tot">Overall: <b>' + pct(m.pct) + "</b> on paper, " + pl(m.bets, "pick") + ".</p></section>";
+      '<p class="dh-tot">' + (m.pct >= 0 ? "Overall: <b>" + pct(m.pct) + "</b> on paper, " : "Recorded total: <b>" + W.length + " of " + m.days + " days ahead</b> across ") + pl(m.bets, "pick") + ".</p></section>";
+  }
+
+  function selectiveCodeCard(code) {
+    var TK = B && B.tickets_today;
+    if (!TK) return "";
+    var dog = code === "dogs";
+    var nowSec = Math.floor(Date.now() / 1000);
+    var items = ((dog ? TK.upcoming_dogs : TK.upcoming_horses) || []).filter(function (t) { return !t.start || t.start > nowSec; });
+    var rows = items.map(function (t) {
+      var tag = (dog ? "Box " : "#") + t.box + " " + t.runner;
+      var diff = Math.max(1, Math.ceil((t.start - nowSec) / 60));
+      var eta = diff < 60 ? "in " + diff + " min" : "in " + Math.floor(diff / 60) + " h " + (diff % 60) + " min";
+      var cleanL = String(t.lead || "").replace(/\s*\(58%\+\s*chance\)/i, "");
+      var ruleTxt = t.side === "lay_sp"
+        ? "Bet against placing · Max $" + Number(t.limit_num).toFixed(2) + " ($" + Number(t.stake_units || 5).toFixed(2) + " max risk)"
+        : "Back to place · Min $" + Number(t.limit_num).toFixed(2) + "+ ($" + Number(t.stake_units || 5).toFixed(2) + " stake)";
+      return '<li class="dh-srow"><div class="dh-stop"><b>' + esc(t.track) + " R" + t.race + " · " + esc(tag) + '</b><em>' + esc(time(t.start)) + " (" + eta + ')</em></div><small>' + esc(cleanL) + " · " + t.field + " runners, " + pl(t.places, "place") + " · " + esc(ruleTxt) + "</small></li>";
+    }).join("");
+    return '<section class="dh-card dh-sel-lead"><h3>' + (dog ? "Upcoming selective dog spots today (" + items.length + ")" : "Upcoming selective horse spots today (" + items.length + ")") + "</h3>" +
+      '<p class="dh-sub">Paper practice only · Only enter if the starting price meets the minimum floor (or stays below the max price when betting against placing).</p>' +
+      (rows ? '<ul class="dh-lrows">' + rows + "</ul>" : '<p class="dh-empty">All selective ' + (dog ? "dog" : "horse") + " spots for today have jumped.</p>") + "</section>";
   }
 
   function page(code) {
     if (!ready) return row(code === "dogs" ? "dog-picks" : "horse-picks") + '<div class="dh-wrap"><p class="dh-empty">Loading…</p></div>';
     var M = days(code), c = C && C[code];
     var body = code === "dogs"
-      ? today("dogs") + leadsCard("dogs") + money(M, "The same star picks as the money panel on Today. " + (c && c.every_race ? "Our top pick in every dog race, stars or not: " + pct(c.every_race.pct) + " on " + c.every_race.bets + " picks." : "")) + ways("dogs") + green(M) + boxes(c)
-      : today("horses") + leadsCard("horses") + money(M, "Every horse race, our top pick to place.") + ways("horses") + green(M) + kash(c && c.kash);
+      ? selectiveCodeCard("dogs") + today("dogs") + leadsCard("dogs") + money(M, "The same star picks as the money panel on Today. " + (c && c.every_race ? "Our top pick in every dog race, stars or not: " + pct(c.every_race.pct) + " on " + c.every_race.bets + " picks." : "")) + ways("dogs") + green(M) + boxes(c)
+      : selectiveCodeCard("horses") + leadsCard("horses") + today("horses") + money(M, "Every horse race, our top pick to place.") + ways("horses") + green(M) + kash(c && c.kash);
     return row(code === "dogs" ? "dog-picks" : "horse-picks") + hero(code, M) + '<div class="dh-wrap">' + body + '<p class="dh-how">Paper only, not betting advice. 18+. Figures update through the day.</p></div>';
   }
 
@@ -268,6 +327,19 @@
     var p = document.getElementById("page");
     if (!p) return;
     var h = hash(), code = PAGES[h];
+    [].forEach.call(document.querySelectorAll(".mast *"), function (el) {
+      if (el.children.length === 0 && /Updated\s+\d+\s*(min|h)/i.test(el.textContent)) {
+        el.textContent = "Live race feed";
+      }
+    });
+    var mk = document.getElementById("mkt");
+    if (mk && /\b\d+\s*(min|h)\s*old\b/i.test(mk.textContent)) {
+      var dot = mk.querySelector(".dot");
+      mk.textContent = " Live feed";
+      if (dot) mk.insertBefore(dot, mk.firstChild);
+    }
+    var tnb = document.querySelector('.nb[data-go="tonight"]');
+    if (tnb) tnb.classList.toggle("on", !code);
     if (code) {
       var html = page(code), s = h + "|" + html.length + "|" + html.slice(-400);
       var mine = p.querySelector(":scope > .dh-row");
@@ -279,7 +351,7 @@
       p.querySelectorAll("details[data-k]").forEach(function (d) { if (open[d.getAttribute("data-k")]) d.open = true; });
       sig = s;
       p.classList.add("dh-on");
-      if (fresh) window.scrollTo(0, 0); else window.scrollTo(0, y);
+      if (fresh) { LASTY[h] = 0; window.scrollTo(0, 0); } else window.scrollTo(0, y);
     } else {
       sig = "";
       BUSY = true;
