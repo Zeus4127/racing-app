@@ -1,15 +1,15 @@
 {
- "updated": "2026-12-17T23:30+11:00",
+ "updated": "2026-12-18T23:30+11:00",
  "picks": {
-  "last_day": "2026-12-17",
-  "last_day_pct": -10.3,
-  "last_day_bets": 53,
+  "last_day": "2026-12-18",
+  "last_day_pct": -7.8,
+  "last_day_bets": 36,
   "week_label": "This week so far",
   "week_from": "2026-12-14",
-  "week_pct": -25.9,
-  "week_bets": 137,
+  "week_pct": -21.4,
+  "week_bets": 174,
   "days_profit": 6,
-  "days": 32,
+  "days": 33,
   "last5": [
    0,
    0,
@@ -144,6 +144,10 @@
    ],
    [
     "2026-12-17",
+    0
+   ],
+   [
+    "2026-12-18",
     0
    ]
   ],
@@ -305,20 +309,25 @@
    ],
    [
     "2026-12-17",
-    53,
-    -5.43
+    54,
+    -4.42
+   ],
+   [
+    "2026-12-18",
+    36,
+    -2.81
    ]
   ],
   "since": "2026-11-16",
-  "all_pct": -19.6,
-  "all_bets": 1029
+  "all_pct": -19.1,
+  "all_bets": 1066
  },
  "goal": {
   "target": 5,
   "done": 2,
   "days_with_bets": 3,
   "start": "2026-12-10",
-  "likely_by": "2026-12-27T21:00+11:00",
+  "likely_by": "2026-12-28T21:00+11:00",
   "pl_pct": -11.4,
   "bets": 4
  },
@@ -361,9 +370,9 @@
   "test_bets": 875,
   "paper_bets": 10,
   "paper_roi_pct": 7.3,
-  "est_days_to_proof": 530,
-  "est_date": "2028-05-31",
+  "est_days_to_proof": 531,
+  "est_date": "2028-06-02",
   "status": "not yet",
-  "updated": "2026-12-18T23:07"
+  "updated": "2026-12-19T00:07"
  }
 }
