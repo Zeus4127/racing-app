@@ -66,7 +66,7 @@
     if (activeTileIdx >= tiles.length) activeTileIdx = Math.max(0, tiles.length - 1);
 
     var headHtml = bt
-      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">#1 Leading Sports Test · ' + esc(bt.sport.toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + '</p></div>' +
+      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 5 ? '#1 Leading Sports Test' : 'Early Settled Bets') + ' · ' + esc(bt.sport.toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 5 ? ' · luck z ' + bt.luck_z : '') + '</p></div>' +
         '<div class="sl-mini-kpis"><div><b class="' + (bt.roi_pct < 0 ? "neg" : "") + '">' + pct(bt.roi_pct) + '</b><small>return %</small></div><div><b>' + bt.bets + '</b><small>settled</small></div></div></div>'
       : '<div class="sl-panel-hd"><div><span class="sl-tag-gold">Live Red &amp; Green Results Board</span><h2>Waiting for First Settled Result</h2><p>Green dot = won bet, red = missed bet. Squares fill live as tonight\'s games finish.</p></div></div>';
 
@@ -75,7 +75,7 @@
     var keyHtml = '<div class="sl-sq-key">' +
       '<span><i class="sl-ki won"></i> <b>' + wonN + '</b> won</span>' +
       '<span><i class="sl-ki dn"></i> <b>' + missN + '</b> missed</span>' +
-      '<span><i class="sl-ki open"></i> <b>' + Math.max(0, totalSlots - tiles.length) + '</b> upcoming</span>' +
+      '<span><i class="sl-ki open"></i> <b>' + Math.max(0, totalSlots - tiles.length) + '</b> open slots</span>' +
       (bt && bt.best_streak ? '<span style="margin-left:auto;color:#ecc264">Best run: ' + bt.best_streak + ' in a row</span>' : '') +
       '</div>';
 
@@ -175,7 +175,7 @@
         : "conic-gradient(rgba(255,255,255,.14) 0 100%)";
       var roiCls = !has ? "wait" : (s.roi_pct >= 0 ? "pos" : "neg");
       var roiTxt = has ? pct(s.roi_pct) : (s.active_markets + " live");
-      var tiles = s.recent_tiles || [];
+      var tiles = (s.recent_tiles || []).slice(-12);
       var sq = [];
       for (var i = 0; i < 12; i++) {
         if (i < tiles.length) sq.push('<s class="' + (tiles[i] === "W" ? "w" : "l") + '"></s>');
@@ -208,7 +208,7 @@
   function render() {
     var el = ensureContainer();
     if (!DATA) {
-      el.innerHTML = '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 7 Sports</span><h1>Sports Lab</h1><p>Loading live 7-sport paper tracker...</p></div></div>';
+      el.innerHTML = '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 13 Sports</span><h1>Sports Lab</h1><p>Loading live 13-sport paper tracker...</p></div></div>';
       return;
     }
     var D = DATA;
@@ -338,6 +338,7 @@
     injectNav();
     loadData();
     setTimeout(injectNav, 600);
+    setInterval(loadData, 10 * 60 * 1000);
     if (location.hash === "#sports" || location.search.indexOf("p=sports") >= 0) {
       setTimeout(function () { setOpen(true); }, 300);
     }
