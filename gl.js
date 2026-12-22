@@ -179,6 +179,13 @@
     return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(plainLeadName(x.name)) + "</b><small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
   }
 
+  function formBadgeHtml(state, r30) {
+    if (!state || state === "NO_DATA" || state === "COLD") return "";
+    var cls = state === "HOT" ? "hot" : state === "COOLING" ? "cool" : "steady";
+    var r30txt = (typeof r30 === "number" && isFinite(r30)) ? " · L30 " + pct(r30) : "";
+    return '<span class="pt-form ' + cls + '">' + esc(state) + r30txt + '</span>';
+  }
+
   function positiveTrialsHtml() {
     var PT = B && B.positive_trials;
     if (!PT || !PT.positive_tests || !PT.positive_tests.length) return "";
@@ -198,7 +205,7 @@
       }).join("");
       boardHtml = '<div class="pt-best">' +
         '<div class="pt-bhd">' +
-        '<div><span class="pt-tag">#1 Best Positive Test · ' + (bt.code === "horses" ? "Horses" : "Dogs") + '</span><h3>' + esc(bt.name) + '</h3><p>' + esc(bt.rule_short) + '</p></div>' +
+        '<div><div class="pt-tags"><span class="pt-tag">#1 Hot Positive Test · ' + (bt.code === "horses" ? "Horses" : "Dogs") + '</span>' + formBadgeHtml(bt.form_state, bt.recent30_roi) + '</div><h3>' + esc(bt.name) + '</h3><p>' + esc(bt.rule_short) + '</p></div>' +
         '<div class="pt-kpis"><div><b>' + pct(bt.roi_pct) + '</b><small>live return</small></div><div><b>' + bt.bets + '</b><small>live bets</small></div><div><b>' + bt.green_days + "/" + bt.total_days + '</b><small>green days</small></div></div>' +
         '</div>' +
         '<div class="dh-board pt-board" data-total="' + tiles.length + '">' +
@@ -216,13 +223,13 @@
       return '<li class="pt-row' + (i === 0 ? " top" : "") + '">' +
         '<span class="pt-rank">#' + (i + 1) + '</span>' +
         '<span class="gl-ltag' + (x.code === "horses" ? " hor" : "") + '">' + tag + '</span>' +
-        '<div class="pt-info"><b>' + esc(x.name) + '</b><small>' + esc(x.rule_short) + ' · ' + x.bets + ' live bets · ' + x.green_days + ' of ' + x.total_days + ' green days · luck score ' + x.luck_z + '</small></div>' +
+        '<div class="pt-info"><div class="pt-title-line"><b>' + esc(x.name) + '</b>' + formBadgeHtml(x.form_state, x.recent30_roi) + '</div><small>' + esc(x.rule_short) + ' · ' + x.bets + ' live bets · ' + x.green_days + ' of ' + x.total_days + ' green days</small></div>' +
         '<em class="pt-roi">' + pct(x.roi_pct) + '</em></li>';
     }).join("");
     return '<section class="pt-wrap" id="tePositiveTrials">' +
-      '<div class="pt-head"><span class="tkb-eye">Paper Testing · Positive Results Only</span>' +
-      '<h2>Positive Live Paper Tests (' + PT.positive_count + ' winning of ' + PT.tested_total + ' tested)</h2>' +
-      '<p>Only tests finishing ahead on real live pre-jump data are shown below. Weak or negative tests are filtered out and logged in the archive so we never repeat them.</p></div>' +
+      '<div class="pt-head"><span class="tkb-eye">74-Angle Always-On Paper Library · Both Halves Green</span>' +
+      '<h2>Positive Live Paper Tests (' + PT.positive_count + ' steady winners of ' + PT.tested_total + ' tested)</h2>' +
+      '<p>74 distinct horse and dog angles stay running on paper so backups are always warm. Only tests finishing green in both halves of the month appear below, ranked with HOT / STEADY / COOLING last-30-bet form guards.</p></div>' +
       boardHtml +
       '<ul class="pt-list">' + rows + '</ul></section>';
   }
