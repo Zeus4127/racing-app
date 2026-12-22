@@ -3,6 +3,7 @@
   var curSport = "all";
   var showAll = false;
   var showAllSports = false;
+  var showDeepMobile = false;
   var isOpen = false;
   var activeTileIdx = 0;
 
@@ -253,11 +254,14 @@
       '</div>' +
       '<div class="sl-viz">' + buildSquaresPanel(D) + buildChartsPanel(D) + '</div>' +
       buildPerSportCharts(D) +
-      '<div class="sl-pills">' + pillsHtml + '</div>' +
+      '<button type="button" class="sl-app-tog" id="slToggleDeep">' + (showDeepMobile ? 'Hide full test breakdown' : 'Show full ' + D.total_tests + ' tests &amp; live matches') + '</button>' +
+      '<div class="sl-deep"><div class="sl-pills">' + pillsHtml + '</div>' +
       '<div class="sl-cols">' +
         '<div><div class="sl-sec-h"><h2>Active Paper Tests (' + tests.length + ')</h2><small>Updated ' + esc(D.updated) + '</small></div><ul class="sl-list">' + testRows + '</ul>' + moreBtn + '</div>' +
         '<div><div class="sl-sec-h"><h2>Next Live Markets Tracked</h2><small>Pre-match velocity logging</small></div><ul class="sl-list">' + upRows + '</ul></div>' +
-      '</div>';
+      '</div></div>';
+
+    el.classList.toggle("show-deep", showDeepMobile);
 
     el.querySelectorAll("[data-sp]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -284,6 +288,8 @@
     if (more) more.addEventListener("click", function () { showAll = true; render(); });
     var tog = el.querySelector("#slToggleSports");
     if (tog) tog.addEventListener("click", function () { showAllSports = !showAllSports; render(); });
+    var dbtn = el.querySelector("#slToggleDeep");
+    if (dbtn) dbtn.addEventListener("click", function () { showDeepMobile = !showDeepMobile; render(); });
   }
 
   function injectNav() {

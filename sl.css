@@ -141,13 +141,17 @@ body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap
   .sl-sp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sl-cols{grid-template-columns:1fr;gap:22px}
 }
+.sl-app-tog{display:none;width:100%;margin-top:8px;appearance:none;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#e7f7ee;border-radius:8px;padding:12px 14px;font:700 13.5px/1 Inter,sans-serif;cursor:pointer;min-height:44px}
 @media (max-width:640px){
   #sportsLabPage{padding:16px 14px 96px}
   .sl-kpis div,.sl-mini-kpis div{text-align:left}
+  .sl-hd p{display:none}
   .sl-sp-grid{grid-template-columns:1fr}
   .sl-sq-grid{grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
   .sl-row{grid-template-columns:80px minmax(0,1fr) auto;gap:6px 8px}
   .sl-up-row{grid-template-columns:80px minmax(0,1fr) auto;gap:5px 8px}
+  .sl-app-tog{display:block}
+  #sportsLabPage:not(.show-deep) .sl-deep{display:none}
 }
 /* Seamless nav integration with Track Edge top bar & mobile bottom bar */
 #pgrow .sl-nav-btn{appearance:none;background:transparent!important;border:0!important;color:rgba(235,248,240,.86)!important;font:700 14px/1 Inter,sans-serif;padding:12px 14px;cursor:pointer;position:relative;white-space:nowrap}
