@@ -179,6 +179,54 @@
     return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(plainLeadName(x.name)) + "</b><small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
   }
 
+  function positiveTrialsHtml() {
+    var PT = B && B.positive_trials;
+    if (!PT || !PT.positive_tests || !PT.positive_tests.length) return "";
+    var bt = PT.best_test;
+    var boardHtml = "";
+    if (bt && bt.tiles && bt.tiles.length) {
+      var tiles = bt.tiles;
+      var last = tiles[tiles.length - 1];
+      var lastIdx = tiles.length - 1;
+      var lastCls = last.res === "W" ? "won" : last.res === "P" ? "up" : "dn";
+      var lastWord = last.res === "W" ? "Won" : last.res === "P" ? "Saved" : "Missed";
+      var btns = tiles.map(function (t, i) {
+        var cls = t.res === "W" ? "won" : t.res === "P" ? "up" : "dn";
+        var w = t.res === "W" ? "Won" : t.res === "P" ? "Saved" : "Missed";
+        var detail = t.day + " · " + t.pl_text + " · use < > to inspect any race";
+        return '<button type="button" class="dh-t pt-t ' + cls + (i === lastIdx ? " is-on" : "") + '" data-i="' + i + '" data-n="' + t.n + '" data-name="' + esc(t.label) + '" data-time="' + esc(detail) + '" data-cls="' + cls + '" data-word="' + w + '" aria-label="Bet ' + t.n + ": " + esc(t.label) + ", " + w + '"></button>';
+      }).join("");
+      boardHtml = '<div class="pt-best">' +
+        '<div class="pt-bhd">' +
+        '<div><span class="pt-tag">#1 Best Positive Test · ' + (bt.code === "horses" ? "Horses" : "Dogs") + '</span><h3>' + esc(bt.name) + '</h3><p>' + esc(bt.rule_short) + '</p></div>' +
+        '<div class="pt-kpis"><div><b>' + pct(bt.roi_pct) + '</b><small>live return</small></div><div><b>' + bt.bets + '</b><small>live bets</small></div><div><b>' + bt.green_days + "/" + bt.total_days + '</b><small>green days</small></div></div>' +
+        '</div>' +
+        '<div class="dh-board pt-board" data-total="' + tiles.length + '">' +
+        '<div class="dh-key"><span><i class="dh-ki pt-won"></i> <b>' + bt.won_clean + '</b> won</span>' +
+        (bt.placed_or_saved ? '<span><i class="dh-ki up"></i> <b>' + bt.placed_or_saved + '</b> saved</span>' : '') +
+        '<span><i class="dh-ki dn"></i> <b>' + bt.missed + '</b> missed</span>' +
+        '<span class="dh-bst">Best run: ' + bt.best_streak + ' in a row</span></div>' +
+        '<div class="dh-tray"><div class="dh-tiles" role="group" aria-label="Latest ' + tiles.length + ' settled bets for #1 best positive test">' + btns + '</div></div>' +
+        '<div class="dh-spot" aria-live="polite"><div class="dh-sp-info"><div class="dh-sp-top"><span class="dh-sp-num">Bet #' + last.n + ' of ' + tiles.length + '</span><em class="' + lastCls + '">' + lastWord + '</em></div><b>' + esc(last.label) + '</b><small>' + esc(last.day + " · " + last.pl_text + " · use < > to inspect any race") + '</small></div>' +
+        '<div class="dh-sp-act"><button type="button" class="dh-step" data-step="-1" aria-label="Previous bet">&#8249;</button><button type="button" class="dh-step" data-step="1" aria-label="Next bet">&#8250;</button></div></div>' +
+        '</div></div>';
+    }
+    var rows = PT.positive_tests.map(function (x, i) {
+      var tag = x.code === "horses" ? "HORSES" : "DOGS";
+      return '<li class="pt-row' + (i === 0 ? " top" : "") + '">' +
+        '<span class="pt-rank">#' + (i + 1) + '</span>' +
+        '<span class="gl-ltag' + (x.code === "horses" ? " hor" : "") + '">' + tag + '</span>' +
+        '<div class="pt-info"><b>' + esc(x.name) + '</b><small>' + esc(x.rule_short) + ' · ' + x.bets + ' live bets · ' + x.green_days + ' of ' + x.total_days + ' green days · luck score ' + x.luck_z + '</small></div>' +
+        '<em class="pt-roi">' + pct(x.roi_pct) + '</em></li>';
+    }).join("");
+    return '<section class="pt-wrap" id="tePositiveTrials">' +
+      '<div class="pt-head"><span class="tkb-eye">Paper Testing · Positive Results Only</span>' +
+      '<h2>Positive Live Paper Tests (' + PT.positive_count + ' winning of ' + PT.tested_total + ' tested)</h2>' +
+      '<p>Only tests finishing ahead on real live pre-jump data are shown below. Weak or negative tests are filtered out and logged in the archive so we never repeat them.</p></div>' +
+      boardHtml +
+      '<ul class="pt-list">' + rows + '</ul></section>';
+  }
+
   function html() {
     var P = G.picks, Q = G.goal, H = G.history || {};
     if (!B || !B.countdowns) {
@@ -191,7 +239,7 @@
     var horBench = (B.bench || []).filter(function (x) { return x.code === "horses"; });
     var allBench = B.bench || [];
 
-    return '<div class="gl-in">' + ticketsDeskHtml() +
+    return '<div class="gl-in">' + ticketsDeskHtml() + positiveTrialsHtml() +
       '<div class="gl-hd"><h2>How long until our best live rules are proven?</h2>' +
       "<p>Paper testing only · " + dogLeads.length + " active rules (10 pre-jump + 3 live-move) + " + (B.bench_ready || 5) + " tested backups · " + (B.graveyard_count || 99) + " weak rules retired (every retired rule is replaced with a stronger tested one).</p></div>" +
       '<div class="gl-grid">' +
