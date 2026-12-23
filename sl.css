@@ -1,7 +1,7 @@
 /* Track Edge Sports Lab (18-Sport, 153-Test Visual Paper Page with Red/Green % Charts & Squares Board) */
-#sportsLabPage{display:none;max-width:1280px;margin:0 auto;padding:22px 24px 90px;color:#e7f7ee}
-#sportsLabPage.is-open{display:block}
-body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap,body.sl-open #money,body.sl-open .gl-band,body.sl-open .dh-page{display:none!important}
+#sportsLabPage{display:none;max-width:1280px;margin:0 auto;padding:22px 24px 90px;color:#e7f7ee;background:#0f4632;min-height:calc(100vh - 110px);opacity:1!important;transform:none!important}
+#sportsLabPage.is-open{display:block;opacity:1!important;visibility:visible!important}
+body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap,body.sl-open #money,body.sl-open .gl-band,body.sl-open .dh-page,body.sl-open .lv4-band{display:none!important}
 .sl-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px 24px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.16);margin-bottom:18px}
 .sl-eye{display:block;font:800 11.5px/1.2 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#ecc264;margin-bottom:5px}
 .sl-hd h1{margin:0 0 6px;font:800 clamp(24px,2.8vw,34px)/1.1 Sora,Inter,sans-serif;color:#ffffff;letter-spacing:-.02em}

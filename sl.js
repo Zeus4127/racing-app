@@ -60,6 +60,10 @@
     var el = ensureContainer();
     el.classList.toggle("is-open", isOpen);
     document.body.classList.toggle("sl-open", isOpen);
+    try {
+      if (isOpen && location.hash !== "#sports") history.replaceState(null, "", "#sports");
+      else if (!isOpen && location.hash === "#sports") history.replaceState(null, "", location.pathname + location.search);
+    } catch (e) {}
     injectNav();
     syncNavState();
     if (isOpen) {
@@ -391,6 +395,9 @@
     if (location.hash === "#sports" || location.search.indexOf("p=sports") >= 0) {
       setTimeout(function () { setOpen(true); }, 300);
     }
+    window.addEventListener("hashchange", function () {
+      if (location.hash === "#sports" && !isOpen) setOpen(true);
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
