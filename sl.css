@@ -1,7 +1,7 @@
-/* Track Edge Sports Lab (7-Sport, 70-Test Visual Paper Page with Red/Green % Charts & Squares Board) */
+/* Track Edge Sports Lab (18-Sport, 153-Test Visual Paper Page with Red/Green % Charts & Squares Board) */
 #sportsLabPage{display:none;max-width:1280px;margin:0 auto;padding:22px 24px 90px;color:#e7f7ee}
 #sportsLabPage.is-open{display:block}
-body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap{display:none!important}
+body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap,body.sl-open #money,body.sl-open .gl-band,body.sl-open .dh-page{display:none!important}
 .sl-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px 24px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.16);margin-bottom:18px}
 .sl-eye{display:block;font:800 11.5px/1.2 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#ecc264;margin-bottom:5px}
 .sl-hd h1{margin:0 0 6px;font:800 clamp(24px,2.8vw,34px)/1.1 Sora,Inter,sans-serif;color:#ffffff;letter-spacing:-.02em}
@@ -11,7 +11,7 @@ body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap
 .sl-kpis b{font:800 26px/1 Sora,Inter,sans-serif;color:#5ef29e;font-variant-numeric:tabular-nums}
 .sl-kpis small{font:600 11.5px/1.2 Inter,sans-serif;color:rgba(235,248,240,.78);text-transform:uppercase;letter-spacing:.04em}
 
-/* Visual Charts Deck: Red/Green Squares Board + Win/Miss % Ring + 7-Sport Return % Bars */
+/* Visual Charts Deck: Red/Green Squares Board + Win/Miss % Ring + Sport Return % Bars */
 .sl-viz{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,.16);margin-bottom:18px;align-items:start}
 .sl-panel{padding:16px 0 0}
 .sl-panel-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 16px;margin-bottom:12px}
@@ -47,10 +47,10 @@ body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap
 .sl-sp-top em{font-style:normal;padding:2px 7px;border-radius:4px;font-weight:800;text-transform:uppercase;font-size:10.5px}
 .sl-sp-top em.won{background:#125c39;color:#5ef29e}
 .sl-sp-top em.dn{background:#7d2222;color:#ffd0d0}
-.sl-sp-act{display:flex;gap:6px}
-.sl-step{width:34px;height:34px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#ffffff;font:700 18px/1 Inter,sans-serif;cursor:pointer}
+.sl-sp-act{display:flex;gap:8px}
+.sl-step{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#ffffff;font:700 20px/1 Inter,sans-serif;cursor:pointer}
 
-/* Green % vs Red % Win-Rate Split Ring + 7-Sport Return % Bar Chart */
+/* Green % vs Red % Win-Rate Split Ring + Sport Return % Bar Chart */
 .sl-ring-card{display:flex;align-items:center;gap:16px;padding:12px 14px;background:#0a2e21;border:1px solid rgba(255,255,255,.14);border-radius:8px;margin-bottom:14px}
 .sl-ring{width:68px;height:68px;border-radius:50%;flex:0 0 68px;display:grid;place-items:center;position:relative}
 .sl-ring::after{content:"";width:48px;height:48px;border-radius:50%;background:#0a2e21;position:absolute}
@@ -106,9 +106,9 @@ body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap
 .sl-sc-sq s.w::after{content:"";position:absolute;inset:0;margin:auto;width:3.5px;height:3.5px;border-radius:50%;background:#5ef29e}
 .sl-sc-sq s.l{background:#c93838}
 
-/* Filter Pills & Lists */
+/* Filter Pills & Lists (44px min tap targets) */
 .sl-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-.sl-pill{appearance:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);color:#e7f7ee;border-radius:999px;padding:7px 14px;font:700 12.5px/1 Inter,sans-serif;cursor:pointer;min-height:36px}
+.sl-pill{appearance:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);color:#e7f7ee;border-radius:999px;padding:10px 14px;font:700 12.5px/1 Inter,sans-serif;cursor:pointer;min-height:44px}
 .sl-pill.on{background:#ecc264;border-color:#ecc264;color:#11231b}
 .sl-cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,.95fr);gap:28px;align-items:start}
 .sl-sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.16);margin-bottom:6px}
@@ -134,7 +134,7 @@ body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap
 .sl-up-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.10)}
 .sl-up-row:last-child{border-bottom:0}
 .sl-up-t{font:700 12px/1 Inter,sans-serif;color:#ecc264;white-space:nowrap;font-variant-numeric:tabular-nums}
-.sl-more{margin-top:12px;appearance:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#ffffff;border-radius:6px;padding:9px 14px;font:700 13px/1 Inter,sans-serif;cursor:pointer;min-height:44px}
+.sl-more{margin-top:12px;appearance:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#ffffff;border-radius:6px;padding:10px 14px;font:700 13px/1 Inter,sans-serif;cursor:pointer;min-height:44px}
 
 @media (max-width:980px){
   .sl-viz{grid-template-columns:1fr;gap:18px}
@@ -147,7 +147,7 @@ body.sl-open main,body.sl-open #app,body.sl-open .wrap>main,body.sl-open #glWrap
   .sl-kpis div,.sl-mini-kpis div{text-align:left}
   .sl-hd p{display:none}
   .sl-sp-grid{grid-template-columns:1fr}
-  .sl-sq-grid{grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
+  .sl-sq-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
   .sl-row{grid-template-columns:80px minmax(0,1fr) auto;gap:6px 8px}
   .sl-up-row{grid-template-columns:80px minmax(0,1fr) auto;gap:5px 8px}
   .sl-app-tog{display:block}

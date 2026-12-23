@@ -1,11 +1,13 @@
 (function () {
   var DATA = null;
+  var LOAD_ERR = false;
   var curSport = "all";
   var showAll = false;
   var showAllSports = false;
   var showDeepMobile = false;
   var isOpen = false;
   var activeTileIdx = 0;
+  var navObserverBound = false;
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -40,11 +42,7 @@
     return el;
   }
 
-  function setOpen(flag) {
-    isOpen = !!flag;
-    var el = ensureContainer();
-    el.classList.toggle("is-open", isOpen);
-    document.body.classList.toggle("sl-open", isOpen);
+  function syncNavState() {
     document.querySelectorAll(".sl-nav-btn").forEach(function (b) {
       b.classList.toggle("on", isOpen);
       b.classList.toggle("active", isOpen);
@@ -54,6 +52,17 @@
       document.querySelectorAll("#pgrow button:not(.sl-nav-btn), #tabbar button:not(.sl-nav-btn)").forEach(function (b) {
         b.classList.remove("on", "active");
       });
+    }
+  }
+
+  function setOpen(flag) {
+    isOpen = !!flag;
+    var el = ensureContainer();
+    el.classList.toggle("is-open", isOpen);
+    document.body.classList.toggle("sl-open", isOpen);
+    injectNav();
+    syncNavState();
+    if (isOpen) {
       render();
       window.scrollTo(0, 0);
     }
@@ -66,7 +75,7 @@
     if (activeTileIdx >= tiles.length) activeTileIdx = Math.max(0, tiles.length - 1);
 
     var headHtml = bt
-      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 5 ? '#1 Leading Sports Test' : 'Early Settled Bets') + ' · ' + esc(bt.sport.toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 5 ? ' · luck z ' + bt.luck_z : '') + '</p></div>' +
+      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 5 ? '#1 Leading Sports Test' : 'Early Settled Bets') + ' · ' + esc(String(bt.sport || "").replace(/_/g, " ").toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 5 ? ' · luck z ' + bt.luck_z : '') + '</p></div>' +
         '<div class="sl-mini-kpis"><div><b class="' + (bt.roi_pct < 0 ? "neg" : "") + '">' + pct(bt.roi_pct) + '</b><small>return %</small></div><div><b>' + bt.bets + '</b><small>settled</small></div></div></div>'
       : '<div class="sl-panel-hd"><div><span class="sl-tag-gold">Live Red &amp; Green Results Board</span><h2>Waiting for First Settled Result</h2><p>Green dot = won bet, red = missed bet. Squares fill live as tonight\'s games finish.</p></div></div>';
 
@@ -98,7 +107,7 @@
         '<b>' + esc(cur.label) + '</b><small>' + esc(cur.day + " · " + cur.pl_text + " · tap any square or < > to inspect") + '</small></div>' +
         '<div class="sl-sp-act"><button type="button" class="sl-step" data-step="-1" aria-label="Previous">&#8249;</button><button type="button" class="sl-step" data-step="1" aria-label="Next">&#8250;</button></div></div>';
     } else {
-      spotHtml = '<div class="sl-spot"><div><b>Logging live pre-match prices across 103 markets</b><small>First settled squares appear here automatically every 10 minutes.</small></div></div>';
+      spotHtml = '<div class="sl-spot"><div><b>Logging live pre-match prices across ' + (D.total_active_markets || 0) + ' markets</b><small>First settled squares appear here automatically every 10 minutes.</small></div></div>';
     }
 
     return '<div class="sl-panel">' + headHtml + keyHtml + '<div class="sl-sq-tray"><div class="sl-sq-grid">' + btns.join("") + '</div></div>' + spotHtml + '</div>';
@@ -188,7 +197,7 @@
         ? '<span class="m">' + s.wins + ' won / ' + s.missed + ' missed · ' + s.test_count + ' tests</span>'
         : '<span class="m">' + s.test_count + ' paper tests · ' + s.snaps_logged + ' snaps</span>';
       var act = curSport === s.key ? " on" : "";
-      return '<button type="button" class="sl-scard' + act + '" data-sp="' + esc(s.key) + '">' +
+      return '<button type="button" class="sl-scard' + act + '" data-sp="' + esc(s.key) + '" data-card="1">' +
         '<div class="sl-sc-top"><b>' + esc(s.label) + '</b><span class="sl-sc-roi ' + roiCls + '">' + esc(roiTxt) + '</span></div>' +
         '<div class="sl-sc-mid">' +
           '<div class="sl-sc-ring" style="background:' + ringBg + '"><span>' + (has ? wp.toFixed(0) + "%" : "—") + '</span></div>' +
@@ -208,7 +217,11 @@
   function render() {
     var el = ensureContainer();
     if (!DATA) {
-      el.innerHTML = '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 13 Sports</span><h1>Sports Lab</h1><p>Loading live 13-sport paper tracker...</p></div></div>';
+      el.innerHTML = LOAD_ERR
+        ? '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 18 Sports</span><h1>Sports Lab</h1><p>Could not reach the latest paper data right now.</p><button type="button" class="sl-more" id="slRetryLoad">Retry now</button></div></div>'
+        : '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 18 Sports</span><h1>Sports Lab</h1><p>Loading live 18-sport paper tracker...</p></div></div>';
+      var rb = el.querySelector("#slRetryLoad");
+      if (rb) rb.addEventListener("click", function () { LOAD_ERR = false; render(); loadData(); });
       return;
     }
     var D = DATA;
@@ -230,7 +243,7 @@
         ? esc(t.rule_short) + ' · ' + t.bets + ' bets · ' + t.won_clean + ' won / ' + t.missed + ' missed (' + t.strike_pct + '% green)'
         : esc(t.angle + ' · ' + t.rule_short);
       return '<li class="sl-row">' +
-        '<span class="sl-stag ' + esc(t.sport) + '">' + esc(t.sport) + '</span>' +
+        '<span class="sl-stag ' + esc(t.sport) + '">' + esc(String(t.sport || "").replace(/_/g, " ")) + '</span>' +
         '<div class="sl-info"><div class="sl-info-top"><b>' + esc(t.name) + '</b>' + badge(t.form_state, t.recent30_roi) + '</div><small>' + metaLine + '</small></div>' +
         roiHtml + '</li>';
     }).join("");
@@ -241,7 +254,7 @@
 
     var upRows = upcoming.slice(0, 12).map(function (u) {
       return '<li class="sl-up-row">' +
-        '<span class="sl-stag ' + esc(u.sport) + '">' + esc(u.sport) + '</span>' +
+        '<span class="sl-stag ' + esc(u.sport) + '">' + esc(String(u.sport || "").replace(/_/g, " ")) + '</span>' +
         '<div class="sl-info"><b>' + esc(u.event) + '</b><small>' + esc((u.comp ? u.comp + " · " : "") + u.market) + '</small></div>' +
         '<span class="sl-up-t">' + esc(fmtTime(u.start)) + '</span></li>';
     }).join("") || '<li class="sl-up-row"><div class="sl-info"><small>Watching for next live markets in this sport.</small></div></li>';
@@ -255,7 +268,7 @@
       '<div class="sl-viz">' + buildSquaresPanel(D) + buildChartsPanel(D) + '</div>' +
       buildPerSportCharts(D) +
       '<button type="button" class="sl-app-tog" id="slToggleDeep">' + (showDeepMobile ? 'Hide full test breakdown' : 'Show full ' + D.total_tests + ' tests &amp; live matches') + '</button>' +
-      '<div class="sl-deep"><div class="sl-pills">' + pillsHtml + '</div>' +
+      '<div class="sl-deep" id="slDeepSection"><div class="sl-pills">' + pillsHtml + '</div>' +
       '<div class="sl-cols">' +
         '<div><div class="sl-sec-h"><h2>Active Paper Tests (' + tests.length + ')</h2><small>Updated ' + esc(D.updated) + '</small></div><ul class="sl-list">' + testRows + '</ul>' + moreBtn + '</div>' +
         '<div><div class="sl-sec-h"><h2>Next Live Markets Tracked</h2><small>Pre-match velocity logging</small></div><ul class="sl-list">' + upRows + '</ul></div>' +
@@ -265,9 +278,18 @@
 
     el.querySelectorAll("[data-sp]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        curSport = btn.getAttribute("data-sp") || "all";
+        var sp = btn.getAttribute("data-sp") || "all";
+        var fromCard = btn.getAttribute("data-card") === "1";
+        curSport = sp;
         showAll = false;
+        if (fromCard && window.innerWidth <= 640) {
+          showDeepMobile = true;
+        }
         render();
+        if (fromCard && window.innerWidth <= 640) {
+          var deep = document.getElementById("slDeepSection");
+          if (deep && deep.scrollIntoView) deep.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       });
     });
     el.querySelectorAll("[data-ti]").forEach(function (btn) {
@@ -298,17 +320,20 @@
     if (pg && !pg.querySelector(".sl-nav-btn")) {
       var b = document.createElement("button");
       b.type = "button";
-      b.className = "sl-nav-btn";
+      b.className = "sl-nav-btn" + (isOpen ? " on active" : "");
       b.textContent = "Sports Lab";
       b.addEventListener("click", function () { setOpen(true); });
       var toolsBtn = Array.from(pg.querySelectorAll("button")).find(function (x) { return /tools/i.test(x.textContent || ""); });
       if (toolsBtn && toolsBtn.nextSibling) pg.insertBefore(b, toolsBtn.nextSibling);
       else pg.appendChild(b);
-      pg.addEventListener("click", function (e) {
-        if (e.target.closest("button") && !e.target.closest(".sl-nav-btn")) setOpen(false);
-      });
+      if (!pg.dataset.slBound) {
+        pg.dataset.slBound = "1";
+        pg.addEventListener("click", function (e) {
+          if (e.target.closest("button") && !e.target.closest(".sl-nav-btn")) setOpen(false);
+        });
+      }
     }
-    if (tb && !tb.querySelector(".sl-nav-btn")) {
+    if (tb) {
       tb.querySelectorAll("button, a").forEach(function (btn) {
         if (/performance/i.test(btn.textContent || "")) {
           var sp = btn.querySelector("span:last-child");
@@ -316,22 +341,46 @@
           else btn.childNodes.forEach(function (n) { if (n.nodeType === 3 && /performance/i.test(n.nodeValue)) n.nodeValue = "Stats"; });
         }
       });
-      var m = document.createElement("button");
-      m.type = "button";
-      m.className = "sl-nav-btn";
-      m.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 5.6c4.2 3.2 4.2 9.6 0 12.8M18.4 5.6c-4.2 3.2-4.2 9.6 0 12.8"></path></svg><span>Sports</span>';
-      m.addEventListener("click", function () { setOpen(true); });
-      tb.appendChild(m);
-      tb.addEventListener("click", function (e) {
-        if (e.target.closest("button") && !e.target.closest(".sl-nav-btn")) setOpen(false);
+      if (!tb.querySelector(".sl-nav-btn")) {
+        var m = document.createElement("button");
+        m.type = "button";
+        m.className = "sl-nav-btn" + (isOpen ? " on active" : "");
+        m.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 5.6c4.2 3.2 4.2 9.6 0 12.8M18.4 5.6c-4.2 3.2-4.2 9.6 0 12.8"></path></svg><span>Sports</span>';
+        m.addEventListener("click", function () { setOpen(true); });
+        tb.appendChild(m);
+      }
+      if (!tb.dataset.slBound) {
+        tb.dataset.slBound = "1";
+        tb.addEventListener("click", function (e) {
+          if (e.target.closest("button") && !e.target.closest(".sl-nav-btn")) setOpen(false);
+        });
+      }
+    }
+    // Keep Sports Lab / Stats button intact whenever the core SPA re-renders #pgrow or #tabbar
+    if (!navObserverBound && typeof MutationObserver !== "undefined") {
+      var obs = new MutationObserver(function () {
+        var p = document.getElementById("pgrow");
+        var t = document.getElementById("tabbar");
+        var needP = p && !p.querySelector(".sl-nav-btn");
+        var needT = t && (!t.querySelector(".sl-nav-btn") || /performance/i.test(t.textContent || ""));
+        if (needP || needT) { injectNav(); syncNavState(); }
       });
+      if (pg) obs.observe(pg, { childList: true, subtree: true });
+      if (tb) obs.observe(tb, { childList: true, subtree: true });
+      if (pg || tb) navObserverBound = true;
     }
   }
 
   function loadData() {
-    fetch("./sports_lab.json?t=" + Date.now()).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if (j) { DATA = j; if (isOpen) render(); }
-    }).catch(function () {});
+    fetch("./sports_lab.json?t=" + Date.now()).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (j) { DATA = j; LOAD_ERR = false; if (isOpen) render(); }
+    }).catch(function () {
+      LOAD_ERR = true;
+      if (isOpen && !DATA) render();
+    });
   }
 
   function boot() {
