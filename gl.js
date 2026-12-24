@@ -227,9 +227,9 @@
         '<em class="pt-roi">' + pct(x.roi_pct) + '</em></li>';
     }).join("");
     return '<section class="pt-wrap" id="tePositiveTrials">' +
-      '<div class="pt-head"><span class="tkb-eye">74-Angle Always-On Paper Library · Both Halves Green</span>' +
-      '<h2>Positive Live Paper Tests (' + PT.positive_count + ' steady winners of ' + PT.tested_total + ' tested)</h2>' +
-      '<p>74 distinct horse and dog angles stay running on paper so backups are always warm. Only tests finishing green in both halves of the month appear below, ranked with HOT / STEADY / COOLING last-30-bet form guards.</p></div>' +
+      '<div class="pt-head"><span class="tkb-eye">Always-On Paper Library · Both Halves Green</span>' +
+      '<h2>Positive Live Paper Tests (' + PT.positive_count + ' steady winners)</h2>' +
+      '<p>Every horse and dog angle stays running on paper so backups are always warm. Only tests finishing green in both halves of the month appear below, ranked with HOT / STEADY / COOLING last-30-bet form guards.</p></div>' +
       boardHtml +
       '<ul class="pt-list">' + rows + '</ul></section>';
   }

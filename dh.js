@@ -158,6 +158,7 @@
     return '<div class="dh-board" data-bkey="' + esc(bkey) + '" data-total="' + done.length + '">' +
       '<div class="dh-bhead"><span class="dh-bk"><i class="dh-ki won" aria-hidden="true"></i><b>' + wonN + '</b> won 1st</span>' +
       '<span class="dh-bk"><i class="dh-ki up" aria-hidden="true"></i><b>' + plcN + '</b> placed</span>' +
+      (done.length > wonN + plcN ? '<span class="dh-bk"><i class="dh-ki dn" aria-hidden="true"></i><b>' + (done.length - wonN - plcN) + '</b> missed</span>' : "") +
       (streakHtml ? '<span class="dh-bst">' + streakHtml + "</span>" : "") + "</div>" +
       '<div class="dh-tray"><div class="dh-tiles">' + tiles + "</div></div>" +
       '<div class="dh-spot" aria-live="polite"><div class="dh-sp-info"><div class="dh-sp-top"><span class="dh-sp-num">Race #' + (sel + 1) + " of " + done.length + '</span><em class="' + sst + '">' + slbl + '</em></div><b>' + esc(sx.name) + "</b><small>" + esc(sx.where + ", " + time(sx.start)) + " · use ‹ › to inspect any race</small></div>" +

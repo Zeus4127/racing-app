@@ -61,7 +61,7 @@
     el.classList.toggle("is-open", isOpen);
     document.body.classList.toggle("sl-open", isOpen);
     try {
-      if (isOpen && location.hash !== "#sports") history.replaceState(null, "", "#sports");
+      if (isOpen && location.hash !== "#sports") history.pushState(null, "", "#sports");
       else if (!isOpen && location.hash === "#sports") history.replaceState(null, "", location.pathname + location.search);
     } catch (e) {}
     injectNav();
@@ -71,6 +71,16 @@
       window.scrollTo(0, 0);
     }
   }
+
+  /* any other link on the page (logo, Next signal, footer) or the Back button leaves Sports Lab */
+  document.addEventListener("click", function (e) {
+    if (isOpen && e.target.closest("[data-go], [data-pg]")) setOpen(false);
+  }, true);
+  ["popstate", "hashchange"].forEach(function (n) {
+    window.addEventListener(n, function () {
+      if (isOpen && location.hash !== "#sports") { setOpen(false); } else if (!isOpen && location.hash === "#sports") setOpen(true);
+    });
+  });
 
   function buildSquaresPanel(D) {
     var bt = D.best_test;
@@ -89,7 +99,7 @@
       '<span><i class="sl-ki won"></i> <b>' + wonN + '</b> won</span>' +
       '<span><i class="sl-ki dn"></i> <b>' + missN + '</b> missed</span>' +
       '<span><i class="sl-ki open"></i> <b>' + Math.max(0, totalSlots - tiles.length) + '</b> open slots</span>' +
-      (bt && bt.best_streak ? '<span style="margin-left:auto;color:#ecc264">Best run: ' + bt.best_streak + ' in a row</span>' : '') +
+      (bt && bt.best_streak ? '<span style="margin-left:auto;color:#8bffd0">Best run: ' + bt.best_streak + ' in a row</span>' : '') +
       '</div>';
 
     var btns = [];

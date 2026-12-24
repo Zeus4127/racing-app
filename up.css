@@ -1,0 +1,76 @@
+/* Track Edge page views and readable text. Goes with up.js; look only. */
+#page .up-off.up-off,#page .up-x.up-x{display:none!important}
+.up-on .lv4-toc,.up-on .g-next-pg{display:none!important}
+.up-tabs{display:grid;gap:6px;max-width:1240px;margin:0 auto 14px;padding:6px;border-radius:16px;background:rgba(4,30,21,.55);border:1px solid rgba(255,255,255,.14);grid-template-columns:repeat(5,1fr)}
+.up-tabs.n2{grid-template-columns:repeat(2,1fr);max-width:520px}.up-tabs.n4{grid-template-columns:repeat(4,1fr)}
+.up-tabs button{min-height:46px;padding:6px 8px;border:0;border-radius:11px;background:transparent;color:#fff;font:600 16px/1.2 var(--sans);cursor:pointer}
+.up-tabs button:hover{background:rgba(255,255,255,.1)}
+.up-tabs button[aria-current]{background:#f3fff8;color:#07301f;font-weight:700}
+.up-tabs button:focus-visible,.up-foot button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.up-foot{max-width:1240px;margin:26px auto 22px}
+.up-foot button{display:block;width:100%;min-height:64px;padding:12px 18px;border-radius:14px;border:1px solid rgba(255,255,255,.28);background:rgba(4,30,21,.45);color:#fff;font:700 20px/1.25 var(--disp);text-align:left;cursor:pointer}
+.up-foot button:hover{background:rgba(4,30,21,.75)}
+.up-foot small{display:block;font:500 14px var(--sans);color:#cfeadc;margin-bottom:2px}
+.up-f13{font-size:13px!important}.up-f14{font-size:14px!important;line-height:1.35}.up-f15{font-size:15px!important;line-height:1.5}.up-f16{font-size:16px!important;line-height:1.5}
+/* no drawings: the cartoon dogs and horses are switched off everywhere */
+svg.art,.strip[aria-hidden],.nwart,.fk .pic{display:none!important}
+.nw.go .nwh,.nw.wait .nwh{padding-right:0!important}
+@media (max-width:760px){
+  .up-tabs,.up-tabs.n12{display:flex;overflow-x:auto;scrollbar-width:none;gap:4px;margin:0 0 12px;padding:5px;scroll-snap-type:x proximity;position:relative}
+  .up-tabs::-webkit-scrollbar{display:none}
+  .up-tabs button{flex:none;min-height:44px;padding:6px 14px;font-size:16px;white-space:nowrap;scroll-snap-align:center}
+  .up-tabs.n2 button{flex:1}
+  /* paper test and rule rows: label and result on one line, the words get the full width under it */
+  .pt-row{grid-template-columns:30px auto 1fr!important;gap:8px 8px!important;padding:14px 0!important}
+  .pt-row .pt-info,.pt-row>:nth-child(3){grid-column:1/-1;grid-row:2}
+  .pt-row .pt-roi{grid-column:3;grid-row:1;justify-self:end}
+  .pt-row>:nth-child(2){justify-self:start}
+  .gl-lrow{grid-template-columns:auto 1fr!important;gap:8px!important;padding:14px 0!important}
+  .gl-lrow .gl-ltxt{grid-column:1/-1;grid-row:2}
+  .gl-lrow .gl-lpct{grid-column:2;grid-row:1;justify-self:end}
+  /* shorter footer, same links and words */
+  .sf-in{gap:18px 20px;padding:28px 18px 18px}
+  .sf-in>div:nth-child(4),.sf-in>div:nth-child(5){grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 22px}
+  .sf-in>div:nth-child(4) h4,.sf-in>div:nth-child(5) h4,.sf-in>div:nth-child(5) p{flex:0 0 100%;margin-bottom:6px}
+  .sf-in button,.sf-in a{min-height:44px}
+}
+@media (min-width:761px){.up-tabs.n12{grid-template-columns:repeat(6,1fr)}}
+/* nothing waits for a scroll before it shows: every tab is complete the moment it opens */
+.up-on .lv2-r{opacity:1!important;transform:none!important}
+.up-on #deep,.up-on #deep .deep-h{margin-top:0;padding-top:4px}
+.up-on #deep{border-top:0}
+/* easier to read: same greens and golds, deeper behind words and brighter on the words */
+.g-hero::before{content:"";position:absolute;inset:0;background:rgba(4,34,23,.46);z-index:0;pointer-events:none}
+.g-hero .g-eye{color:#c8f7e0!important}.g-hero .g-lede{color:#f0f8f3!important}.g-hero .g-title em{color:#a5f3cf!important}.g-hero .g-chip,.g-hero [class*="g-chip"]{color:#fff!important}
+.tk-top .bet{color:#06301f!important}
+#page .down,#page .g-kpi .v.down{color:#ff9c8c!important}
+#page .gl-ltag{color:#c8f7e0!important}
+.pk-lab.proven{color:#7ff0c0!important}.pk-lab.on_trial{color:#c8f7e0!important}
+#page .star{color:#b9d6c6}
+.rv-lb,.rv-lb span,.rv-f,.rv-end p,.rv-tot{color:#eef8f2!important}.rv-end p b,.rv-sc b{color:#8dffcf!important}
+#page .fc.on *{color:#fff!important}
+.sitefoot h4,.sitefoot small{color:#a5f3cf!important}
+.sitefoot p,.sf-base,.sf-base *{color:#d3e6db!important}
+.sf-base *{font-size:14px!important}
+@media (max-width:760px){.up-foot{margin:16px 0 0}}
+.up-more{display:block;width:100%;margin:12px 0}
+.lv4-band{position:relative}
+@media (min-width:761px){.up-tabs,.up-foot{max-width:1400px}.up-tabs.n2{max-width:520px}.lv4-band.on{height:196px}.lv4-band .in{padding-top:0!important}.lv4-band h2{max-width:none;font-size:32px;margin:6px 0 14px}.lv4-band h2 br{display:none}}
+.rv .up-tabs{margin-top:14px}
+.up-tabs.n3{grid-template-columns:repeat(3,1fr);max-width:760px}
+@media (max-width:760px){.up-tabs.n3 button{flex:1 0 auto}.up-tabs.n4{display:flex}}
+@media (min-width:761px){.lv4-band .in{padding-top:30px!important}}
+.sl-bar-lbl{overflow:visible!important;text-overflow:clip!important}
+@media (max-width:760px){.sl-bar-lbl{font-size:13px!important}}
+/* charts: mint line instead of the dark blue that sank into the green, and labels you can read on a phone */
+#page{--s1:#6fe7bd}
+#page .cax{fill:#dceee4}
+#page .lch path,#page .lch polyline{stroke-width:3}
+@media (max-width:760px){#page .chart{overflow:visible}#page .cax{font-size:22px}#page .chart text:not(.cax){font-size:24px}}
+@media (min-width:761px){
+  .sf-in,.sf-base,.lv4-band .in{max-width:1400px!important}
+  .lv4-band .lv3-cv{display:none}
+  .up-foot{margin-bottom:22px}
+}
+/* laptop: the headline starts level with the card beside it, not halfway down */
+@media (min-width:1101px){.g-hero.desk .g-in:has(.gl-mv){grid-template-rows:12px auto auto 1fr!important}}
