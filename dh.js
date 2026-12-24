@@ -328,16 +328,11 @@
     if (!p) return;
     var h = hash(), code = PAGES[h];
     [].forEach.call(document.querySelectorAll(".mast *"), function (el) {
-      if (el.children.length === 0 && /Updated\s+\d+\s*(min|h)/i.test(el.textContent)) {
+      if (el.children.length === 0 && !el.classList.contains("rv-p2") && /Updated\s+\d+\s*(min|h)/i.test(el.textContent)) {
         el.textContent = "Live race feed";
       }
     });
-    var mk = document.getElementById("mkt");
-    if (mk && /\b\d+\s*(min|h)\s*old\b/i.test(mk.textContent)) {
-      var dot = mk.querySelector(".dot");
-      mk.textContent = " Live feed";
-      if (dot) mk.insertBefore(dot, mk.firstChild);
-    }
+    /* 24 Dec 2026: an old race feed says so (rv.js writes its age); it is no longer relabelled "Live feed" */
     var tnb = document.querySelector('.nb[data-go="tonight"]');
     if (tnb) tnb.classList.toggle("on", !code);
     if (code) {

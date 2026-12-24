@@ -171,7 +171,8 @@
     n = D.races.filter(function (q) { return q.s > now() - 20; })[0];
     x = !n ? "Racing done for today" : n.s <= now() ? "Racing live · jumping now" : "Racing live · next jump in " + Math.ceil((n.s - now()) / 60) + " min";
     if (innerWidth < 1100) x = n ? "Racing live" : "Racing done";
-    if (innerWidth < 700) x = a > 45 ? (a < 90 ? a + " min old" : Math.round(a / 60) + " h old") : n ? "Live" : "Done";
+    if (innerWidth < 700) x = n ? "Live" : "Done";
+    if (n && a > 25) x = (innerWidth < 700 ? "" : "Race data ") + (a < 90 ? a + " min old" : Math.round(a / 60) + " h old");   // sent every 10 minutes: past 25 it is late, so never call it live
     if (A.textContent !== x) A.textContent = x;
     x = a < 2 ? "Updated just now" : a < 90 ? "Updated " + a + " min ago" : "Updated " + Math.round(a / 60) + " h ago";
     if (B.textContent !== x) B.textContent = x;
