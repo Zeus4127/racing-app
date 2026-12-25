@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-24T23:30+11:00",
+ "updated": "2026-12-25T23:30+11:00",
  "picks": {
   "last_day": "2026-12-24",
   "last_day_pct": -30.0,
@@ -381,7 +381,7 @@
   "done": 2,
   "days_with_bets": 3,
   "start": "2026-12-10",
-  "likely_by": "2027-01-15T21:00+11:00",
+  "likely_by": "2027-01-17T21:00+11:00",
   "pl_pct": -11.4,
   "bets": 4
  },
@@ -424,9 +424,9 @@
   "test_bets": 875,
   "paper_bets": 18,
   "paper_roi_pct": 10.4,
-  "est_days_to_proof": 444,
-  "est_date": "2028-03-13",
+  "est_days_to_proof": 445,
+  "est_date": "2028-03-15",
   "status": "not yet",
-  "updated": "2026-12-25T23:07"
+  "updated": "2026-12-26T00:07"
  }
 }
