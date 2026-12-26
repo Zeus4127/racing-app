@@ -89,7 +89,7 @@
     if (activeTileIdx >= tiles.length) activeTileIdx = Math.max(0, tiles.length - 1);
 
     var headHtml = bt
-      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 5 ? '#1 Leading Sports Test' : 'Early Settled Bets') + ' · ' + esc(String(bt.sport || "").replace(/_/g, " ").toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 5 ? ' · luck z ' + bt.luck_z : '') + '</p></div>' +
+      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 50 ? '#1 Leading Sports Test' : 'In front so far, early test') + ' · ' + esc(String(bt.sport || "").replace(/_/g, " ").toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 50 ? ' · luck z ' + bt.luck_z : ' · only ' + bt.bets + ' settled, too few to rank') + '</p></div>' +
         '<div class="sl-mini-kpis"><div><b class="' + (bt.roi_pct < 0 ? "neg" : "") + '">' + pct(bt.roi_pct) + '</b><small>return %</small></div><div><b>' + bt.bets + '</b><small>settled</small></div></div></div>'
       : '<div class="sl-panel-hd"><div><span class="sl-tag-gold">Live Red &amp; Green Results Board</span><h2>Waiting for First Settled Result</h2><p>Green dot = won bet, red = missed bet. Squares fill live as tonight\'s games finish.</p></div></div>';
 

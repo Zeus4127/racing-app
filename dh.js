@@ -74,14 +74,14 @@
     var nx = nxSel ? { where: nxSel.track + " R" + nxSel.race + " · " + (dog ? "Box " : "#") + nxSel.box + " " + nxSel.runner, start: nxSel.start } : picks(code).filter(function (x) { return !x.done && x.start > now; }).sort(function (a, b) { return a.start - b.start; })[0];
     var O = days(dog ? "horses" : "dogs");
     var cd = B && B.countdowns && (dog ? B.countdowns.dogs : B.countdowns.horses);
-    var targetTxt = cd && cd.target_date ? day(cd.target_date) : (dog ? "Thu, 31 Dec" : "Sun, 3 Jan");
+    var targetTxt = cd && cd.target_date ? day(cd.target_date) : "No date yet";
     if (dog) {
       /* Distinct Dog Picks Lead: 3-column flat KPI strip + Box 1 insider advantage summary (no decorative stock photo) */
       var bx1 = C && C.dogs && C.dogs.box && C.dogs.box[0];
       return '<header class="dh-hero dh-hero-dogs"><div class="dh-hin">' +
         '<p class="dh-eye">Greyhounds · Paper test record (no real bets)</p><h1>Dog picks</h1>' +
         '<div class="dh-kstrip">' +
-        '<div><span>Selective dog target date</span><b>' + esc(targetTxt) + '</b><small>Past the luck check (score ' + (cd ? cd.luck_z : "7.93") + ', target 3.50)</small></div>' +
+        '<div><span>Selective dog target date</span><b>' + esc(targetTxt) + '</b><small>' + (cd && cd.proven === true && cd.older_races === "held" ? "Past the luck check" : "Not proven yet") + (cd ? " (score " + cd.luck_z + ", target 3.50)" : "") + '</small></div>' +
         (M ? '<div><span>Every-race dog baseline</span><b>' + M.ahead + " of " + M.days + '</b><small>days ahead across ' + pl(M.bets, "pick") + '</small></div>' : "") +
         (nx ? '<div><span>Next dog spot</span><b>' + esc(time(nx.start)) + '</b><small>' + esc(nx.where) + ' (' + left(nx.start) + ')</small></div>' : '<div><span>Today\'s schedule</span><b>Finished</b><small>No more dog races today</small></div>') +
         '</div>' +
@@ -240,16 +240,16 @@
     if (!B || !B.countdowns) return code === "horses" ? watch() : "";
     var dog = code === "dogs", cd = dog ? B.countdowns.dogs : B.countdowns.horses;
     if (!cd) return "";
-    var by = new Date(cd.target_date), t0 = new Date(), nDays = Math.max(0, Math.round((new Date(by.getFullYear(), by.getMonth(), by.getDate()) - new Date(t0.getFullYear(), t0.getMonth(), t0.getDate())) / 864e5));
+    var by = new Date(cd.target_date || 0), t0 = new Date(), nDays = Math.max(0, Math.round((new Date(by.getFullYear(), by.getMonth(), by.getDate()) - new Date(t0.getFullYear(), t0.getMonth(), t0.getDate())) / 864e5));
     var myLeads = (B.leads || []).filter(function (x) { return dog ? x.code !== "horses" : (x.code === "horses" || x.code === "both"); });
     var myBench = (B.bench || []).filter(function (x) { return x.code === code; });
     var g = G && G.goal;
     return '<section class="dh-card dh-leads"><h3>' + (dog ? "Dogs" : "Horses") + " proof countdown &amp; active selective rules</h3>" +
       '<p class="dh-sub">Paper testing only · ' + esc(B.roster_slots || "10/10") + " active pre-jump rules + " + (B.bench_ready || 5) + " tested backups · " + (B.graveyard_count || 99) + " weak rules retired. All +% figures show return per $1 risked after Betfair fees (3.50+ luck score = under 1-in-2,000 chance of luck).</p>" +
-      '<div class="dh-cdbox"><div class="dh-cdtop"><b>' + nDays + " days</b><span>Target date: " + esc(by.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" })) + "</span></div>" +
-      '<div class="dh-cdbar"><u style="width:' + cd.pct_to_z + '%"></u><span>' + (cd.pct_to_z >= 100 ? "Past the luck check (" + cd.luck_z + " vs 3.50)" : cd.pct_to_z + "% to proof target (score " + cd.luck_z + " of 3.50)") + "</span></div>" +
+      '<div class="dh-cdbox"><div class="dh-cdtop"><b>' + (cd.target_date ? nDays + " days</b><span>Target date: " + esc(by.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" })) : "No date yet</b><span>A rule has to stay ahead on enough new races first") + "</span></div>" +
+      '<div class="dh-cdbar"><u style="width:' + cd.pct_to_z + '%"></u><span>' + (cd.proven === true && cd.older_races === "held" ? "Past the luck check (" + cd.luck_z + " vs 3.50)" : cd.pct_to_z + "% to proof target (score " + cd.luck_z + " of 3.50)") + "</span></div>" +
       '<p class="dh-cdmeta">' + (dog
-        ? "Dec paper test so far: <b>" + pct(cd.live_dec_roi_pct) + "</b> across " + pl(cd.live_dec_bets, "matched bet") + " · Likely proof window: " + esc(cd.window_text)
+        ? "Dec paper test so far: <b>" + pct(cd.live_dec_roi_pct) + "</b> across " + pl(cd.live_dec_bets, "matched bet") + (cd.target_date ? " · Likely proof window: " + esc(cd.window_text) : "")
         : "Selective horse rule: <b>" + pct(cd.live_roi_pct) + "</b> (" + pl(cd.live_bets, "bet") + ", " + esc(cd.green_days_text) + " days ahead) · Minimum-price rules: <b>" + pct(cd.exchange_dec_roi_pct) + "</b> (" + cd.exchange_dec_bets + " Dec bets)") + "</p></div>" +
       '<ul class="dh-lrows">' + myLeads.slice(0, 6).map(function (x) {
         return '<li><div><b>' + esc(plainLeadName(x.name)) + '</b><small>Dec paper test: ' + x.live_bets + " bets (" + esc(fmtGreenDays(x.live_green_days)) + ")" + (x.unseen_roi_pct != null ? " · Unseen races " + pct(x.unseen_roi_pct) : "") + "</small></div><em>" + pct(x.live_roi_pct) + "</em></li>";
@@ -258,7 +258,7 @@
       (myBench.length ? '<ul class="dh-lrows" style="margin:6px 0 8px">' + myBench.map(function (x) {
         return '<li><div><b>[BACKUP] ' + esc(plainLeadName(x.name)) + '</b><small>Past unseen races: ' + x.unseen_bets + " bets · steps in automatically if an active rule slips</small></div><em>" + pct(x.unseen_roi_pct) + "</em></li>";
       }).join("") + "</ul>" : "") +
-      "<p>Simulated 10,000 real daily schedules from 17 Dec 2026 (including weekday/weekend card sizes and zero Australian races on Christmas Day 25 Dec)." +
+      "<p>The date is worked out from the paper results so far, and only shown while the rule is ahead." +
       (!dog && g ? " Earlier 1-min delayed horse gap watch (" + g.done + " of " + g.target + " days ahead on " + pl(g.bets, "bet") + ") is retired in the archive." : "") + "</p></details></section>";
   }
 

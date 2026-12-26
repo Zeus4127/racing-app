@@ -61,7 +61,7 @@
     if (r.s > now() - 20) return ["up", soon(r.s)];
     return ["wait", now() - r.s > 5400 ? "No result" : "Result due"];
   }
-  /* wins first (Ryan 11 Dec: "only show green", card "wins only, plain total"): a miss is never drawn, but it is in the count and in the total */
+  /* wins first (Ryan 11 Dec: "only show green"): a miss has no row, but the line beside the count says how many missed */
   function pct(v) { v = Math.round(v * 10) / 10; return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%"; }
   function total(t, v, x) { return '<p class="rv-tot">' + t + " <b>" + pct(v) + "</b> " + x + "</p>"; }
   function how(x) { return '<details class="rv-how"' + (open_ ? " open" : "") + "><summary>How this was worked out</summary>" + x + "</details>"; }
@@ -72,13 +72,13 @@
       var m = mark(q.r, q.x), decided = !!(q.r.res || q.x.p != null);
       return '<li class="is-' + m[0] + '" data-k="' + esc(id(q.r, q.x)) + '"><button type="button" data-rv-race="' + esc(q.r.k + "|" + q.r.v + "|" + q.r.r) + '">' + chip(q.r.k, q.x.b) + '<span class="rv-n">' + esc(q.x.n) + "<small>" + esc(q.r.v) + " R" + q.r.r + (decided ? " · race decided" : ", " + q.x.c + "% chance") + "</small></span><em" + (m[0] === "up" ? ' data-rv-in="' + q.r.s + '"' : "") + ">" + m[1] + "</em></button></li>";
     }, won = T.filter(function (q) { return q.x.p; }), wait = T.filter(function (q) { return q.x.p == null; });
-    return '<div class="rv-sc"><b>' + (ran ? hit + " of " + ran : T.length) + "</b><span>" + (ran ? "top picks placed" + (wait.length ? " so far" : "") : "top picks, none run yet") + "</span></div>" +
+    return '<div class="rv-sc"><b>' + (ran ? hit + " of " + ran : T.length) + "</b><span>" + (ran ? "placed" + (wait.length ? " so far" : "") + (ran > hit ? ", " + (ran - hit) + " missed" : "") : D.races.length ? "top picks, none run yet" : "picks: no races loaded for today") + "</span></div>" +
       '<ol class="rv-best">' + won.concat(wait).map(one).join("") + "</ol>" +
       (t ? total("Overall:", t[3], "on paper, picks like these over " + t[0] + " days") : "") +
-      how("<p>These are the 10 highest chances to place today." + (ran ? " At these chances " + ex.toFixed(1) + " of the " + ran + " were expected to place." : "") + " The order moves with the prices, and each chance locks when its race starts, so a finished runner can still be passed. Only the ones that placed are drawn; the rest still count.</p>" +
+      how("<p>These are the 10 highest chances to place on a race day." + (ran ? " At these chances " + ex.toFixed(1) + " of the " + ran + " were expected to place." : "") + " The order moves with the prices, and each chance locks when its race starts, so a finished runner can still be passed. Only the ones that placed, or are still to run, are listed. The ones that missed still count.</p>" +
         (t ? "<p>Does it make money? Not yet. Over " + t[0] + " past days " + Math.round(t[1]) + "% of picks like these placed, but the prices are short: every $100 bet came back as $" + (100 + t[3]).toFixed(2) + ".</p>" : ""));
   }
-  function top() { return '<section class="rv-top"><h2>' + (best(D, "o").slice(0, 10).some(function (q) { return q.x.p; }) ? "Top " + (code === "b" ? "picks" : MANY[code]) + " that landed" : "Today’s top 10 " + MANY[code]) + "</h2>" + board() + "</section>"; }
+  function top() { var T = best(D, "o").slice(0, 10); return '<section class="rv-top"><h2>' + (T.some(function (q) { return q.x.p; }) ? "Top 10 " + MANY[code] + (T.some(function (q) { return q.x.p == null; }) ? ": landed or still to run" : ": the ones that landed") : "Today’s top 10 " + MANY[code]) + "</h2>" + board() + "</section>"; }
   function wname(t) { return esc(t.w).replace(" (", " <small>").replace(/\)$/, "</small>"); }
   function fewer() { var f = D.fewer; return f ? "<p>Is fewer better? It loses less. Over 17 months, ways picking 2 a day lost $" + (-f["2"]).toFixed(2) + " per $100 bet. Ways picking 10 a day lost $" + (-f["10"]).toFixed(2) + ". The best 2-a-day way made $" + f.best2.toFixed(2) + ", but that is not proven yet.</p>" : ""; }
   function ways() {
@@ -164,15 +164,15 @@
   /* ---- drawing ---- */
   function route() { if (!document.querySelector("#page")) return ""; return document.querySelector("#page .g-hero.desk") ? "today" : /^#races/.test(location.hash) ? "races" : ""; }
   function pill(r) {
-    var m = document.querySelector("#mkt"), f = document.querySelector("#fresh"), on = D && (r === "races" || r === "today"), a = D ? Math.max(0, Math.round((now() - D.updated) / 60)) : 0, n, x;
+    var m = document.querySelector("#mkt"), f = document.querySelector("#fresh"), on = !!D, a = D ? Math.max(0, Math.round((now() - D.updated) / 60)) : 0, n, x;
     document.documentElement.classList.toggle("rv-pill", !!on);
     if (!on || !m || !f) return;
     var A = m.querySelector(".rv-p1") || m.appendChild(Object.assign(document.createElement("span"), { className: "rv-p1" })), B = document.querySelector(".rv-p2") || f.insertAdjacentElement("afterend", Object.assign(document.createElement("span"), { className: "fresh rv-p2" }));
     n = D.races.filter(function (q) { return q.s > now() - 20; })[0];
-    x = !n ? "Racing done for today" : n.s <= now() ? "Racing live · jumping now" : "Racing live · next jump in " + Math.ceil((n.s - now()) / 60) + " min";
-    if (innerWidth < 1100) x = n ? "Racing live" : "Racing done";
-    if (innerWidth < 700) x = n ? "Live" : "Done";
-    if (n && a > 25) x = (innerWidth < 700 ? "" : "Race data ") + (a < 90 ? a + " min old" : Math.round(a / 60) + " h old");   // sent every 10 minutes: past 25 it is late, so never call it live
+    x = !D.races.length ? "No races loaded" : !n ? "Racing done for today" : n.s <= now() ? "Racing live · jumping now" : "Racing live · next jump in " + Math.ceil((n.s - now()) / 60) + " min";
+    if (innerWidth < 1100) x = n ? "Racing live" : D.races.length ? "Racing done" : "No races";
+    if (innerWidth < 700) x = n ? "Live" : D.races.length ? "Done" : "No races";
+    if (n && a > 10) x = (innerWidth < 700 ? "" : "Race data ") + (a < 90 ? a + (innerWidth < 700 ? "m old" : " min old") : Math.round(a / 60) + " h old");   // sent about every minute on race days: past 10 minutes it is late, so show its age and never call it live
     if (A.textContent !== x) A.textContent = x;
     x = a < 2 ? "Updated just now" : a < 90 ? "Updated " + a + " min ago" : "Updated " + Math.round(a / 60) + " h ago";
     if (B.textContent !== x) B.textContent = x;
@@ -254,6 +254,16 @@
     draw(true); var f = document.querySelector(again); if (f) f.focus({ preventScroll: true });
     if (A("data-rv-pg")) { var l = document.querySelector(".rv-list"); if (l && l.getBoundingClientRect().top < 100) window.scrollTo(0, l.getBoundingClientRect().top + window.scrollY - 120); }
   });
+  /* paper bet form: say what is missing instead of doing nothing */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("#mbAdd"); if (!b) return;
+    var h = b.closest("details"), was = h && h.textContent;
+    setTimeout(function () {
+      if (!document.contains(b) || !h || h.textContent !== was) return;
+      var m = document.getElementById("rv-mbmsg"); if (!m) { m = document.createElement("p"); m.id = "rv-mbmsg"; m.setAttribute("role", "status"); m.style.cssText = "margin:8px 0 0;font-size:16px"; b.parentNode.insertAdjacentElement("afterend", m); }
+      m.textContent = "Pick a race or type one first, then log it.";
+    }, 250);
+  }, true);
   document.addEventListener("toggle", function (e) { if (e.target.matches && e.target.matches(".rv-how")) open_ = e.target.open; }, true);      // stays open when new numbers arrive
   document.addEventListener("change", function (e) { if (e.target.matches("[data-rv-track]")) { track = e.target.value; pg = 0; draw(true); var s = document.querySelector("[data-rv-track]"); if (s) s.focus({ preventScroll: true }); } });
   new MutationObserver(function () { draw(); }).observe(document.documentElement, { childList: true, subtree: true });

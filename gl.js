@@ -15,6 +15,9 @@
     if (!tsSec) return "";
     return new Date(tsSec * 1000).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase();
   }
+  function pd(s) { return d(s) || "No date yet"; }
+  function lucky(c) { return c.proven === true && c.older_races === "held"; }
+  function cdBox(c, cls) { return c.target_date ? '<div class="gl-cd' + cls + '" data-gl-to="' + esc(c.target_date) + '">' + cdSpans(c.target_date) + "</div>" : ""; }
   function cdSpans(iso) {
     var s = Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 1000));
     var v = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
@@ -161,11 +164,11 @@
       '<p class="tkb-guide"><b>How to read each spot:</b> <em>Back to place</em> means backing the runner to finish in the top 2–3 only if its starting price is at or above our minimum price. <em>Bet against placing</em> means winning when an overpriced short runner misses the top places (capped at $5.00 max risk).</p>' +
       '<div class="tkb-cols">' +
       '<div class="tkb-col">' +
-      '<div class="tkb-chd"><h3>Dog Selective Spots (' + showDogs.length + ')</h3><span>Target proof date: ' + d(dogC.target_date) + "</span></div>" +
+      '<div class="tkb-chd"><h3>Dog Selective Spots (' + showDogs.length + ')</h3><span>Target proof date: ' + pd(dogC.target_date) + "</span></div>" +
       renderColList(showDogs, "dog", nowSec) +
       "</div>" +
       '<div class="tkb-col">' +
-      '<div class="tkb-chd"><h3>Horse Selective Spots (' + showHor.length + ')</h3><span>Target proof date: ' + d(horC.target_date) + "</span></div>" +
+      '<div class="tkb-chd"><h3>Horse Selective Spots (' + showHor.length + ')</h3><span>Target proof date: ' + pd(horC.target_date) + "</span></div>" +
       renderColList(showHor, "horse", nowSec) +
       "</div></div></div>";
   }
@@ -206,7 +209,7 @@
       boardHtml = '<div class="pt-best">' +
         '<div class="pt-bhd">' +
         '<div><div class="pt-tags"><span class="pt-tag">#1 Hot Positive Test · ' + (bt.code === "horses" ? "Horses" : "Dogs") + '</span>' + formBadgeHtml(bt.form_state, bt.recent30_roi) + '</div><h3>' + esc(bt.name) + '</h3><p>' + esc(bt.rule_short) + '</p></div>' +
-        '<div class="pt-kpis"><div><b>' + pct(bt.roi_pct) + '</b><small>live return</small></div><div><b>' + bt.bets + '</b><small>live bets</small></div><div><b>' + bt.green_days + "/" + bt.total_days + '</b><small>green days</small></div></div>' +
+        '<div class="pt-kpis"><div><b>' + pct(bt.roi_pct) + '</b><small>return</small></div><div><b>' + bt.bets + '</b><small>paper bets</small></div><div><b>' + bt.green_days + "/" + bt.total_days + '</b><small>green days</small></div></div>' +
         '</div>' +
         '<div class="dh-board pt-board" data-total="' + tiles.length + '">' +
         '<div class="dh-key"><span><i class="dh-ki pt-won"></i> <b>' + bt.won_clean + '</b> won</span>' +
@@ -223,13 +226,13 @@
       return '<li class="pt-row' + (i === 0 ? " top" : "") + '">' +
         '<span class="pt-rank">#' + (i + 1) + '</span>' +
         '<span class="gl-ltag' + (x.code === "horses" ? " hor" : "") + '">' + tag + '</span>' +
-        '<div class="pt-info"><div class="pt-title-line"><b>' + esc(x.name) + '</b>' + formBadgeHtml(x.form_state, x.recent30_roi) + '</div><small>' + esc(x.rule_short) + ' · ' + x.bets + ' live bets · ' + x.green_days + ' of ' + x.total_days + ' green days</small></div>' +
+        '<div class="pt-info"><div class="pt-title-line"><b>' + esc(x.name) + '</b>' + formBadgeHtml(x.form_state, x.recent30_roi) + '</div><small>' + esc(x.rule_short) + ' · ' + x.bets + ' paper bets · ' + x.green_days + ' of ' + x.total_days + ' green days</small></div>' +
         '<em class="pt-roi">' + pct(x.roi_pct) + '</em></li>';
     }).join("");
     return '<section class="pt-wrap" id="tePositiveTrials">' +
       '<div class="pt-head"><span class="tkb-eye">Always-On Paper Library · Both Halves Green</span>' +
-      '<h2>Positive Live Paper Tests (' + PT.positive_count + ' steady winners)</h2>' +
-      '<p>Every horse and dog angle stays running on paper so backups are always warm. Only tests finishing green in both halves of the month appear below, ranked with HOT / STEADY / COOLING last-30-bet form guards.</p></div>' +
+      '<h2>Paper tests in front (' + PT.positive_count + ' so far)</h2>' +
+      '<p>Every horse and dog angle stays running on paper so backups are always warm. Only tests finishing green in both halves of the month appear below, ranked with HOT / STEADY / COOLING last-30-bet form guards. Results before 23 December were filled in afterwards from saved prices.</p></div>' +
       boardHtml +
       '<ul class="pt-list">' + rows + '</ul></section>';
   }
@@ -254,11 +257,11 @@
       /* CARD 1: DOGS & 5-STREAM GREEN-DAY ENGINE */
       '<div class="gl-a"><div class="gl-c1">' +
       '<span class="gl-k">Dogs &amp; Combined Selective Rules · ' + CR.unseen_green_pct + "% days ahead on unseen races (" + CR.unseen_green_days + " of " + CR.unseen_days + ")</span>" +
-      '<b class="gl-ans" data-gl-l>Dogs: ' + d(dogC.target_date) + " · Combined: " + d(cmbC.target_date) + "</b>" +
-      '<div class="gl-cd" data-gl-to="' + esc(dogC.target_date) + '">' + cdSpans(dogC.target_date) + "</div>" +
-      '<div class="gl-row"><span class="gl-chip up">Past the luck check (' + dogC.luck_z + ' vs 3.50 needed)</span>' +
+      '<b class="gl-ans" data-gl-l>' + (dogC.target_date || cmbC.target_date ? "Dogs: " + pd(dogC.target_date) + " · Combined: " + pd(cmbC.target_date) : "No date yet") + "</b>" +
+      cdBox(dogC, "") +
+      '<div class="gl-row"><span class="gl-chip up">' + (lucky(dogC) ? "Past the luck check" : "Not proven yet") + ' (score ' + dogC.luck_z + ', 3.50 needed)</span>' +
       '<span class="gl-mid">Dec paper test: <b>' + CR.live_green_days + " of " + CR.live_days + '</b> days ahead · <span class="gl-chip up">' + pct(CR.live_roi_pct) + "</span> (" + CR.live_bets + " bets)</span></div>" +
-      '<p class="gl-win-note">Likely proof window (100 fresh paper bets from 17 Dec, skipping Xmas Day): Dogs <b>' + esc(dogC.window_text) + "</b> · Combined <b>" + esc(cmbC.window_text) + "</b>. A luck-check score of 3.50+ means less than a 1-in-2,000 chance results are just luck.</p>" +
+      '<p class="gl-win-note">' + (dogC.target_date ? "Likely proof window: Dogs <b>" + esc(dogC.window_text) + "</b> · Combined <b>" + esc(cmbC.window_text) + "</b>. " : "No date yet. A rule has to stay ahead on enough new races first. ") + "A luck-check score of 3.50+ means less than a 1-in-2,000 chance results are just luck.</p>" +
       "</div>" +
       '<div class="gl-c2"><div class="gl-lhead"><b>Active dog &amp; combined selective rules</b><span>' + dogLeads.length + " active rules</span></div>" +
       '<ul class="gl-llist dark">' + dogLeads.slice(0, 4).map(function (x) { return leadRow(x, false); }).join("") + "</ul>" +
@@ -270,17 +273,17 @@
       /* CARD 2: HORSES PROOF COUNTDOWN & ACTIVE HORSE LEADS */
       '<div class="gl-b gl-hcard"><div class="gl-c1">' +
       '<span class="gl-k">Horses · 2nd/3rd refund promos &amp; big-field minimum-price rules</span>' +
-      '<b class="gl-ans" data-gl-l>Likely by ' + d(horC.target_date) + "</b>" +
-      '<div class="gl-cd light" data-gl-to="' + esc(horC.target_date) + '">' + cdSpans(horC.target_date) + "</div>" +
+      '<b class="gl-ans" data-gl-l>' + (horC.target_date ? "Likely by " + d(horC.target_date) : "No date yet") + "</b>" +
+      cdBox(horC, " light") +
       '<div class="gl-pbar" aria-label="' + horC.pct_to_z + '% of 3.50 luck-check target"><u style="width:' + horC.pct_to_z + '%"></u><span>' + horC.pct_to_z + "% to proof target (score " + horC.luck_z + " of 3.50)</span></div>" +
       '<div class="gl-row"><span class="gl-mid">Selective horse rule: <b>' + esc(horC.green_days_text) + '</b> days ahead · <span class="gl-chip up">' + pct(horC.live_roi_pct) + "</span> (" + horC.live_bets + " paper bets) · Minimum-price rules: <b>" + pct(horC.exchange_dec_roi_pct) + "</b> (" + horC.exchange_dec_bets + " Dec bets)</span></div>" +
-      '<p class="gl-win-note light">Likely proof window: <b>' + esc(horC.window_text) + "</b> · 100 fresh minimum-price paper bets by <b>" + d(horC.exchange_100_fresh_date) + "</b>. (Every-race horse favourite baseline: 10 of 30 days ahead.)</p>" +
+      '<p class="gl-win-note light">' + (horC.target_date ? "Likely proof window: <b>" + esc(horC.window_text) + "</b>. " : "No date yet. A rule has to stay ahead on enough new races first. ") + "(Every-race horse favourite baseline: 10 of 30 days ahead.)</p>" +
       "</div>" +
       '<div class="gl-c2"><div class="gl-lhead light"><b>Active &amp; backup horse rules</b><span>Auto-replaces weak rules</span></div>' +
       '<ul class="gl-llist light">' + horLeads.map(function (x) { return leadRow(x, false); }).join("") +
       horBench.map(function (x) { return leadRow(x, true); }).join("") + "</ul>" +
-      '<details class="gl-more"><summary>How the horse proof date was worked out</summary>' +
-      "<p>Simulated 10,000 real daily schedules from 17 Dec 2026 (including Saturday race cards and zero Australian meetings on Christmas Day 25 Dec). Earlier 1-minute delayed horse gap watch (" + Q.done + " of " + Q.target + " days ahead on " + pl(Q.bets, "bet") + ", " + (H.bets_slow || 864) + " past 2025 bets break-even) was retired into the " + (B.graveyard_count || 99) + "-rule archive.</p></details></div></div>" +
+      '<details class="gl-more"><summary>About these horse rules</summary>' +
+      "<p>Worked out from the paper results so far, and only shown while the rule is ahead. Earlier 1-minute delayed horse gap watch (" + Q.done + " of " + Q.target + " days ahead on " + pl(Q.bets, "bet") + ", " + (H.bets_slow || 864) + " past 2025 bets break-even) was retired into the " + (B.graveyard_count || 99) + "-rule archive.</p></details></div></div>" +
 
       "</div></div>";
   }

@@ -43,7 +43,8 @@ html.rv-on,html.rv-on body{background:var(--pine-2)}
 .rv .rv-done{padding:18px 22px;font-size:17px;line-height:1.5}
 .rv .bx{position:static;flex:none}
 .rv .bx.b2{background:radial-gradient(circle at 50% 50%,#111 0 9px,transparent 9.5px),repeating-linear-gradient(90deg,#111 0 4px,#fff 4px 8px);color:#fff;text-shadow:none}
-.rv-no{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--pine);color:#fff;font:700 14px/1 Inter,sans-serif}
+.rv-no{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--pine);color:#fff;font:700 14px/1 Inter,sans-serif;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.62)}
+.bx.b1{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.62)}
 
 /* top 10 beside the tracks and the ways */
 .rv-bd{padding:8px 0 18px}
@@ -149,3 +150,5 @@ html.rv-on #page{min-height:100vh}                /* the footer never flashes on
 .rv-rt{gap:18px}.rv-rt .rv-tk{margin:0;flex:1}.rv-rt .rv-tk ul{grid-template-columns:minmax(0,1fr)}.rv-rt:has(.rv-tk) .rv-ways{flex:none}
 @media(max-width:640px){.rv-rt .rv-tk{margin:0 -14px}.rv-on-r .rv-rt{gap:0}.rv-on-w .rv-rt .rv-tk{display:none}}
 @media(max-width:640px){.rv-on-r .rv-rt:not(:has(.rv-tk)){display:none}.rv-two{margin-bottom:14px}.rv-full td{padding-left:0!important;text-align:left!important}}
+/* the small lines from the dates fix, 14px */
+body .sl-tag-gold,body .tkb-chd span,body .gl-more summary,body .dh-kstrip small{font-size:14px!important}
