@@ -176,13 +176,19 @@
   function leadRow(x, isBench) {
     var tag = isBench ? "BACKUP" : x.code === "horses" ? "HORSES" : x.code === "dogs" ? "DOGS" : "BOTH";
     var val = isBench ? x.unseen_roi_pct : x.live_roi_pct;
+    var earlyTag = (!isBench && x.live_bets != null && x.live_bets < 30)
+      ? ' <span class="pt-form cool">Early Sample (N&lt;30 &mdash; not statistically significant)</span>'
+      : "";
     var sub = isBench
       ? "Past unseen races: " + pct(x.unseen_roi_pct) + " across " + x.unseen_bets + " bets · steps in if an active rule slips"
-      : "Dec paper test: " + pct(x.live_roi_pct) + " (" + x.live_bets + " bets, " + fmtGreenDays(x.live_green_days) + ")" + (x.unseen_roi_pct != null ? " · Unseen races " + pct(x.unseen_roi_pct) : "");
-    return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(plainLeadName(x.name)) + "</b><small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
+      : "Dec paper test: " + pct(x.live_roi_pct) + " (N=" + x.live_bets + " bets, " + fmtGreenDays(x.live_green_days) + ")" + (x.unseen_roi_pct != null ? " · Unseen races " + pct(x.unseen_roi_pct) : " · No unseen split yet");
+    return '<li class="gl-lrow"><span class="gl-ltag' + (isBench ? " bench" : "") + '">' + tag + '</span><div class="gl-ltxt"><b>' + esc(plainLeadName(x.name)) + "</b>" + earlyTag + "<small>" + esc(sub) + '</small></div><em class="gl-lpct">' + pct(val) + "</em></li>";
   }
 
-  function formBadgeHtml(state, r30) {
+  function formBadgeHtml(state, r30, bets) {
+    if (bets != null && Number(bets) > 0 && Number(bets) < 30) {
+      return '<span class="pt-form cool">Early Sample (N&lt;30 &mdash; not statistically significant)</span>';
+    }
     if (!state || state === "NO_DATA" || state === "COLD") return "";
     var cls = state === "HOT" ? "hot" : state === "COOLING" ? "cool" : "steady";
     var r30txt = (typeof r30 === "number" && isFinite(r30)) ? " · L30 " + pct(r30) : "";
@@ -206,10 +212,13 @@
         var detail = t.day + " · " + t.pl_text + " · use < > to inspect any race";
         return '<button type="button" class="dh-t pt-t ' + cls + (i === lastIdx ? " is-on" : "") + '" data-i="' + i + '" data-n="' + t.n + '" data-name="' + esc(t.label) + '" data-time="' + esc(detail) + '" data-cls="' + cls + '" data-word="' + w + '" aria-label="Bet ' + t.n + ": " + esc(t.label) + ", " + w + '"></button>';
       }).join("");
+      var btCI = window.TE90 && window.TE90.wilsonCI ? window.TE90.wilsonCI(bt.won_clean, bt.bets) : null;
+      var btDD = window.TE90 && window.TE90.maxDrawdownFromTiles ? window.TE90.maxDrawdownFromTiles(tiles) : null;
+      var btMeta = btCI && btDD ? (' · Wilson 95% CI ' + btCI.lo.toFixed(1) + '–' + btCI.hi.toFixed(1) + '% · Max DD −' + btDD.maxDD.toFixed(2) + 'u') : '';
       boardHtml = '<div class="pt-best">' +
         '<div class="pt-bhd">' +
-        '<div><div class="pt-tags"><span class="pt-tag">#1 Hot Positive Test · ' + (bt.code === "horses" ? "Horses" : "Dogs") + '</span>' + formBadgeHtml(bt.form_state, bt.recent30_roi) + '</div><h3>' + esc(bt.name) + '</h3><p>' + esc(bt.rule_short) + '</p></div>' +
-        '<div class="pt-kpis"><div><b>' + pct(bt.roi_pct) + '</b><small>return</small></div><div><b>' + bt.bets + '</b><small>paper bets</small></div><div><b>' + bt.green_days + "/" + bt.total_days + '</b><small>green days</small></div></div>' +
+        '<div><div class="pt-tags"><span class="pt-tag">#1 Hot Positive Test · ' + (bt.code === "horses" ? "Horses" : "Dogs") + '</span>' + formBadgeHtml(bt.form_state, bt.recent30_roi, bt.bets) + '</div><h3>' + esc(bt.name) + '</h3><p>' + esc(bt.rule_short) + esc(btMeta) + '</p></div>' +
+        '<div class="pt-kpis"><div><b>' + pct(bt.roi_pct) + '</b><small>return</small></div><div><b>' + bt.bets + '</b><small>paper bets (N)</small></div><div><b>' + bt.green_days + "/" + bt.total_days + '</b><small>green days</small></div></div>' +
         '</div>' +
         '<div class="dh-board pt-board" data-total="' + tiles.length + '">' +
         '<div class="dh-key"><span><i class="dh-ki pt-won"></i> <b>' + bt.won_clean + '</b> won</span>' +
@@ -226,7 +235,7 @@
       return '<li class="pt-row' + (i === 0 ? " top" : "") + '">' +
         '<span class="pt-rank">#' + (i + 1) + '</span>' +
         '<span class="gl-ltag' + (x.code === "horses" ? " hor" : "") + '">' + tag + '</span>' +
-        '<div class="pt-info"><div class="pt-title-line"><b>' + esc(x.name) + '</b>' + formBadgeHtml(x.form_state, x.recent30_roi) + '</div><small>' + esc(x.rule_short) + ' · ' + x.bets + ' paper bets · ' + x.green_days + ' of ' + x.total_days + ' green days</small></div>' +
+        '<div class="pt-info"><div class="pt-title-line"><b>' + esc(x.name) + '</b>' + formBadgeHtml(x.form_state, x.recent30_roi, x.bets) + '</div><small>' + esc(x.rule_short) + ' · N=' + x.bets + ' paper bets · ' + x.green_days + ' of ' + x.total_days + ' green days</small></div>' +
         '<em class="pt-roi">' + pct(x.roi_pct) + '</em></li>';
     }).join("");
     return '<section class="pt-wrap" id="tePositiveTrials">' +

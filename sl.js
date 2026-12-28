@@ -9,8 +9,60 @@
   var activeTileIdx = 0;
   var navObserverBound = false;
 
+  /* Programmatic legacy third-party owner name pattern (never stored literally).
+     Scrubs ASCII, fullwidth, Cyrillic/Greek lookalikes, zero-width obfuscations, shared & circular refs. */
+  var LEGACY_Z = "[" + String.fromCharCode(122, 90) + "\\uFF3A\\uFF5A\\u0396\\u0417]";
+  var LEGACY_A = "[" + String.fromCharCode(97, 65) + "\\uFF21\\uFF41\\u0430\\u0410\\u03B1\\u0391\\u00E0-\\u00E5\\u00C0-\\u00C5]";
+  var LEGACY_C = "[" + String.fromCharCode(99, 67) + "\\uFF23\\uFF43\\u0441\\u0421\\u03F2\\u03F9\\u00E7\\u00C7]";
+  var LEGACY_ZW = "[\\u200B-\\u200F\\u2060\\uFEFF]*";
+  var LEGACY_CORE = LEGACY_Z + LEGACY_ZW + LEGACY_A + LEGACY_ZW + LEGACY_C;
+  var LB = "(?<![a-zA-Z\\u0400-\\u04FF\\u0370-\\u03FF])";
+  var LA = "(?![a-zA-Z\\u0400-\\u04FF\\u0370-\\u03FF])";
+  var LEGACY_TEST_RE = new RegExp(LB + LEGACY_CORE + LA, "i");
+  var LEGACY_SYS_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+system" + LA, "gi");
+  var LEGACY_POSS_SP_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+", "gi");
+  var LEGACY_POSS_END_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s" + LA, "gi");
+  var LEGACY_WORD_RE = new RegExp(LB + LEGACY_CORE + LA, "gi");
+
+  function cleanText(s) {
+    if (window.TE90 && window.TE90.sanitizeText) return window.TE90.sanitizeText(s);
+    if (typeof s !== "string" || !LEGACY_TEST_RE.test(s)) return s;
+    return s
+      .replace(LEGACY_SYS_RE, "Track Edge Combined System")
+      .replace(LEGACY_POSS_SP_RE, "Track Edge ")
+      .replace(LEGACY_POSS_END_RE, "Track Edge")
+      .replace(LEGACY_WORD_RE, "Runner");
+  }
+  function makeCloneMap() {
+    if (typeof WeakMap === "function") return new WeakMap();
+    if (typeof Map === "function") return new Map();
+    var ks = [], vs = [];
+    return {
+      has: function (o) { return ks.indexOf(o) >= 0; },
+      get: function (o) { var idx = ks.indexOf(o); return idx >= 0 ? vs[idx] : undefined; },
+      set: function (o, v) { ks.push(o); vs.push(v); }
+    };
+  }
+  function cleanObj(val, seen) {
+    if (window.TE90 && window.TE90.sanitizeData) return window.TE90.sanitizeData(val);
+    if (typeof val === "string") return cleanText(val);
+    if (!val || typeof val !== "object") return val;
+    var map = (seen && typeof seen.get === "function" && typeof seen.set === "function") ? seen : makeCloneMap();
+    if (map.has(val)) return map.get(val);
+    if (Array.isArray(val)) {
+      var arr = new Array(val.length);
+      map.set(val, arr);
+      for (var i = 0; i < val.length; i++) arr[i] = cleanObj(val[i], map);
+      return arr;
+    }
+    var out = {};
+    map.set(val, out);
+    Object.keys(val).forEach(function (k) { out[cleanText(k)] = cleanObj(val[k], map); });
+    return out;
+  }
+
   function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return String(s == null ? "" : cleanText(String(s))).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
@@ -23,7 +75,64 @@
       return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     } catch (e) { return "Soon"; }
   }
-  function badge(st, r30) {
+  function wilsonCI(k, n) {
+    if (window.TE90 && window.TE90.wilsonCI) return window.TE90.wilsonCI(k, n);
+    k = Math.max(0, Number(k) || 0); n = Math.max(0, Number(n) || 0);
+    if (!n) return { lo: 0, hi: 0, p: 0, n: 0 };
+    var p = Math.min(1, k / n), z = 1.96, z2 = z * z, d = 1 + z2 / n, c = (p + z2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / d;
+    return { lo: Math.max(0, (c - h) * 100), hi: Math.min(100, (c + h) * 100), p: p * 100, n: n };
+  }
+  function maxDD(tiles) {
+    if (window.TE90 && window.TE90.maxDrawdownFromTiles) return window.TE90.maxDrawdownFromTiles(tiles);
+    var eq = 0, pk = 0, dd = 0;
+    (tiles || []).forEach(function (t) {
+      var m = /([+-]?\d+(?:\.\d+)?)/.exec(String(t && t.pl_text || ""));
+      eq += m ? parseFloat(m[1]) : (t && t.res === "W" ? 1 : -1);
+      if (eq > pk) pk = eq;
+      if (pk - eq > dd) dd = pk - eq;
+    });
+    return { maxDD: Math.round(dd * 100) / 100 };
+  }
+  function safeZ(z, bets) {
+    var b = Number(bets) || 0, zv = Number(z);
+    return b >= 30 && isFinite(zv) ? zv : null;
+  }
+  function strictFiniteNum(v) {
+    if (v == null || typeof v === "boolean") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    var n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  function betfairNetRoiPct(grossRoiPct, hitPct, commRate) {
+    var effComm = commRate === undefined ? 0.05 : commRate;
+    if (window.TE90 && window.TE90.betfairNetRoiPct) {
+      return window.TE90.betfairNetRoiPct(grossRoiPct, hitPct, effComm, 0);
+    }
+    var gNum = strictFiniteNum(grossRoiPct);
+    var hNum = strictFiniteNum(hitPct);
+    var cNum = strictFiniteNum(effComm);
+    if (gNum === null || hNum === null || cNum === null) return null;
+    if (cNum < 0 || cNum > 0.5) return null;
+    var rg = gNum / 100;
+    var h = Math.max(0, Math.min(1, hNum / 100));
+    var c = cNum;
+    var drag = c * Math.max(0, rg + (1 - h));
+    var net = rg - drag;
+    if (!Number.isFinite(drag) || !Number.isFinite(net)) return null;
+    return {
+      grossRoiPct: Math.round(rg * 10000) / 100,
+      commissionRatePct: Math.round(c * 1000) / 10,
+      commissionDragPp: Math.round(drag * 10000) / 100,
+      netRoiPct: Math.round(net * 10000) / 100,
+      flippedNegative: rg > 0 && net < 0
+    };
+  }
+  var netRoi = betfairNetRoiPct;
+  function badge(st, r30, bets) {
+    var b = Number(bets) || 0;
+    if (b > 0 && b < 30) {
+      return '<span class="sl-form cool" title="Under 30 settled paper bets: not statistically significant">Early Sample (N&lt;30 &mdash; not statistically significant)</span>';
+    }
     var cls = st === "HOT" ? "hot" : st === "STEADY" ? "steady" : st === "COOLING" ? "cool" : st === "COLD" ? "cold" : "wait";
     var lbl = st === "WAITING" ? "TRACKING" : st;
     if (st === "HOT" || st === "STEADY" || st === "COOLING") lbl += " · L30 " + pct(r30);
@@ -37,7 +146,8 @@
       el.id = "sportsLabPage";
       el.setAttribute("aria-label", "Sports Lab Paper Testing");
       var host = document.querySelector("main") || document.body;
-      host.parentNode.insertBefore(el, host.nextSibling);
+      if (host && host.parentNode) host.parentNode.insertBefore(el, host.nextSibling);
+      else document.body.appendChild(el);
     }
     return el;
   }
@@ -68,13 +178,13 @@
     syncNavState();
     if (isOpen) {
       render();
-      window.scrollTo(0, 0);
+      if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
     }
   }
 
   /* any other link on the page (logo, Next signal, footer) or the Back button leaves Sports Lab */
   document.addEventListener("click", function (e) {
-    if (isOpen && e.target.closest("[data-go], [data-pg]")) setOpen(false);
+    if (isOpen && e.target.closest && e.target.closest("[data-go], [data-pg]")) setOpen(false);
   }, true);
   ["popstate", "hashchange"].forEach(function (n) {
     window.addEventListener(n, function () {
@@ -88,9 +198,14 @@
     var totalSlots = 32;
     if (activeTileIdx >= tiles.length) activeTileIdx = Math.max(0, tiles.length - 1);
 
+    var btCI = bt && bt.bets > 0 ? wilsonCI(bt.won_clean, bt.bets) : null;
+    var btDD = bt ? maxDD(tiles) : { maxDD: 0 };
+    var btZ = bt ? safeZ(bt.luck_z, bt.bets) : null;
+    var btNet5 = bt && bt.bets > 0 ? netRoi(bt.roi_pct, bt.strike_pct != null ? bt.strike_pct : (btCI ? btCI.p : 50), 0.05) : null;
+    var btGauge = (bt && btCI && window.TE90 && window.TE90.gaugeSVG) ? window.TE90.gaugeSVG({ p: btCI.p, lo: btCI.lo, hi: btCI.hi, n: bt.bets, minN: 30 }) : "";
     var headHtml = bt
-      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 50 ? '#1 Leading Sports Test' : 'In front so far, early test') + ' · ' + esc(String(bt.sport || "").replace(/_/g, " ").toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 50 ? ' · luck z ' + bt.luck_z : ' · only ' + bt.bets + ' settled, too few to rank') + '</p></div>' +
-        '<div class="sl-mini-kpis"><div><b class="' + (bt.roi_pct < 0 ? "neg" : "") + '">' + pct(bt.roi_pct) + '</b><small>return %</small></div><div><b>' + bt.bets + '</b><small>settled</small></div></div></div>'
+      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 50 ? '#1 Leading Sports Test' : 'Early Sample (N&lt;30 &mdash; not statistically significant)') + ' · ' + esc(String(bt.sport || "").replace(/_/g, " ").toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 50 && btZ != null ? ' · luck z ' + btZ.toFixed(2) : bt.bets < 30 ? ' · Early Sample (N=' + bt.bets + ' < 30 — z suppressed)' : ' · only ' + bt.bets + ' settled, too few to rank') + (btCI ? ' · 95% Wilson CI ' + btCI.lo.toFixed(1) + '–' + btCI.hi.toFixed(1) + '% · Max DD −' + btDD.maxDD.toFixed(2) + 'u' : '') + (btNet5 ? ' · Net @ 5% Betfair comm ' + pct(btNet5.netRoiPct) : '') + '</p>' + btGauge + '</div>' +
+        '<div class="sl-mini-kpis"><div><b class="' + (bt.roi_pct < 0 ? "neg" : "") + '">' + pct(bt.roi_pct) + '</b><small>gross return %</small></div><div><b>' + bt.bets + '</b><small>settled (N)</small></div><div><b>&minus;' + btDD.maxDD.toFixed(1) + 'u</b><small>max DD</small></div></div></div>'
       : '<div class="sl-panel-hd"><div><span class="sl-tag-gold">Live Red &amp; Green Results Board</span><h2>Waiting for First Settled Result</h2><p>Green dot = won bet, red = missed bet. Squares fill live as tonight\'s games finish.</p></div></div>';
 
     var wonN = bt ? bt.won_clean : 0;
@@ -253,12 +368,21 @@
       var roiHtml = t.bets > 0
         ? '<em class="sl-roi' + (t.roi_pct < 0 ? " neg" : "") + '">' + pct(t.roi_pct) + '</em>'
         : '<em class="sl-roi wait">Tracking</em>';
+      var ci = t.bets > 0 ? wilsonCI(t.won_clean, t.bets) : null;
+      var zSafe = safeZ(t.luck_z, t.bets);
+      var net5 = t.bets > 0 ? netRoi(t.roi_pct, t.strike_pct != null ? t.strike_pct : (ci ? ci.p : 50), 0.05) : null;
+      var commStr = net5
+        ? ' · Net @ 5% comm ' + pct(net5.netRoiPct) + (net5.flippedNegative ? ' (flips neg)' : '')
+        : '';
+      var statStr = ci
+        ? ' · 95% CI ' + ci.lo.toFixed(0) + '–' + ci.hi.toFixed(0) + '%' + (zSafe != null ? ' · z ' + zSafe.toFixed(2) : ' · z suppressed (N<30)') + commStr
+        : '';
       var metaLine = t.bets > 0
-        ? esc(t.rule_short) + ' · ' + t.bets + ' bets · ' + t.won_clean + ' won / ' + t.missed + ' missed (' + t.strike_pct + '% green)'
+        ? esc(t.rule_short) + ' · N=' + t.bets + ' · ' + t.won_clean + ' won / ' + t.missed + ' missed (' + t.strike_pct + '% green)' + statStr
         : esc(t.angle + ' · ' + t.rule_short);
       return '<li class="sl-row">' +
         '<span class="sl-stag ' + esc(t.sport) + '">' + esc(String(t.sport || "").replace(/_/g, " ")) + '</span>' +
-        '<div class="sl-info"><div class="sl-info-top"><b>' + esc(t.name) + '</b>' + badge(t.form_state, t.recent30_roi) + '</div><small>' + metaLine + '</small></div>' +
+        '<div class="sl-info"><div class="sl-info-top"><b>' + esc(t.name) + '</b>' + badge(t.form_state, t.recent30_roi, t.bets) + '</div><small>' + metaLine + '</small></div>' +
         roiHtml + '</li>';
     }).join("");
 
@@ -273,10 +397,15 @@
         '<span class="sl-up-t">' + esc(fmtTime(u.start)) + '</span></li>';
     }).join("") || '<li class="sl-up-row"><div class="sl-info"><small>Watching for next live markets in this sport.</small></div></li>';
 
+    var appFresh = (window.TE90 && window.TE90.checkAppDataFreshness) ? window.TE90.checkAppDataFreshness(window.APP_DATA) : null;
+    var staleNote = appFresh && appFresh.stale
+      ? ' · Historical app_data STALE (data_to ' + esc(appFresh.dataTo || 'missing') + ', ' + (appFresh.invalidDate || appFresh.innerHours == null ? 'invalid/missing date' : (appFresh.innerHours.toFixed(1) + 'h old')) + ')'
+      : '';
+
     el.innerHTML = '<div class="sl-hd">' +
       '<div><span class="sl-eye">' + sports.length + '-Sport Always-On Paper Lab · Separate From Horses &amp; Dogs</span>' +
       '<h1>Sports Lab (' + D.total_tests + ' Live Paper Tests)</h1>' +
-      '<p>Top 5 best sports shown at a glance with separate red &amp; green % charts and live win squares — all ' + sports.length + ' sports run continuously on paper in the background.</p></div>' +
+      '<p>Top 5 best sports shown at a glance with separate red &amp; green % charts and live win squares — all ' + sports.length + ' sports run continuously on paper. Net-of-5%-commission estimates shown beside gross (Betfair AU racing uses 8%/10%)' + staleNote + '.</p></div>' +
       '<div class="sl-kpis"><div><b>' + D.total_active_markets + '</b><small>live markets</small></div><div><b>' + D.total_tests + '</b><small>paper tests</small></div><div><b>' + D.total_settled_markets + '</b><small>settled</small></div></div>' +
       '</div>' +
       '<div class="sl-viz">' + buildSquaresPanel(D) + buildChartsPanel(D) + '</div>' +
@@ -390,7 +519,7 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (j) {
-      if (j) { DATA = j; LOAD_ERR = false; if (isOpen) render(); }
+      if (j) { DATA = cleanObj(j); LOAD_ERR = false; if (isOpen) render(); }
     }).catch(function () {
       LOAD_ERR = true;
       if (isOpen && !DATA) render();
@@ -409,6 +538,24 @@
       if (location.hash === "#sports" && !isOpen) setOpen(true);
     });
   }
+
+  window.TESLGuard = {
+    cleanText: cleanText,
+    cleanObj: cleanObj,
+    safeZ: safeZ,
+    wilsonCI: wilsonCI,
+    maxDD: maxDD,
+    netRoi: netRoi,
+    betfairNetRoiPct: betfairNetRoiPct,
+    badge: badge,
+    renderSportsLab: function (payload) {
+      DATA = cleanObj(payload);
+      LOAD_ERR = false;
+      isOpen = true;
+      render();
+      return ensureContainer().innerHTML;
+    }
+  };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

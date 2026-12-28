@@ -17,7 +17,7 @@
     var B = L && L.bo; if (!B || !B.state) return "";
     var st = String(B.state), R = B.race && (st === "pick" || st === "next") ? B.race : null, o = old(L);
     var fl = isFinite(B.floor) && B.floor > 0 ? "$" + Number(B.floor).toFixed(2) : "", rc = B.rec || {}, p = Number(rc.per100);
-    var pill = o ? '<span class="bo-pill idle">Last update</span>' : st === "pick" ? '<span class="bo-pill pick"><i></i>Pick now</span>' : st === "next" ? '<span class="bo-pill next">Next likely</span>' : '<span class="bo-pill idle">' + (st === "done" ? "Done for today" : "Waiting") + "</span>";
+    var pill = o ? '<span class="bo-pill idle">Stale odds (&gt;20m)</span>' : st === "pick" ? '<span class="bo-pill pick"><i></i>Pick now</span>' : st === "next" ? '<span class="bo-pill next">Next likely</span>' : '<span class="bo-pill idle">' + (st === "done" ? "Done for today" : "Waiting") + "</span>";
     var rec = rc.bets == null ? "" : " Paper record: " + Number(rc.bets).toLocaleString("en-AU") + " bets, " + Number(rc.placed).toLocaleString("en-AU") + " landed" + (isFinite(p) && p !== 0 ? ', <b class="' + (p < 0 ? "loss" : "gain") + '">' + (p < 0 ? "−$" : "+$") + Math.abs(p).toFixed(2) + " per $100</b> after commission" : "") + " (" + day(rc.from) + " to " + day(rc.to) + ").";
     var foot = '<div class="tk-foot"><span>Paper pick, not a sure bet. No live price here: prices stay on your PC.</span><span>' + (o ? "Last updated " : "Updated ") + esc(L.at || "") + "</span></div>";
     var top = '<div class="tk-top"><span class="when">Best pick · Dogs</span>' + pill + "</div>";

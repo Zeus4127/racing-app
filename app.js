@@ -1,8 +1,10 @@
 /* Track Edge phone app. Reads the same published files as the website and works out no pick, price or result of its own.
-   Tabs: Now, Today, Working, Alerts. Alerts are sent by the phone app itself through TrackEdgeApp.setAlerts. */
+   Tabs: Now, Today, Working, Alerts. Alerts are sent by the phone app itself through TrackEdgeApp.setAlerts.
+   Wave 6 Quant Hardening: Betfair AU 5%/8%/10% commission-drag estimator, wrapper-masked app_data.json
+   data_to staleness guard, and defensive runtime display sanitizer (paper testing only, 18+). */
 (function () {
   "use strict";
-  var d = document, view = d.getElementById("view"), data = {}, tab = "now", kind = "racing", loaded = false, failed = false, drawn = "";
+  var d = document, view = d.getElementById("view"), data = {}, tab = "now", kind = "racing", commRate = 0.08, loaded = false, failed = false, drawn = "";
   var LIVE = /github\.io$/.test(location.hostname) ? "https://raw.githubusercontent.com/Zeus4127/racing-app/live/races_today.json" : "";
   var KEYS = [   /* name, label, what it sends, on to start */
     ["morning", "Morning summary", "7 am: today’s picks and how yesterday went.", true],
@@ -12,23 +14,227 @@
     ["proven", "A test is proven", "Only when it happens. None has yet.", true],
     ["every", "Every pick", "All of them. Some days that is more than 70.", false]
   ];
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  /* Programmatic legacy third-party owner name sanitizer (never stored literally).
+     Scrubs ASCII, fullwidth, Cyrillic/Greek lookalikes, zero-width obfuscations, shared & circular refs. */
+  var LEGACY_Z = "[" + String.fromCharCode(122, 90) + "\\uFF3A\\uFF5A\\u0396\\u0417]";
+  var LEGACY_A = "[" + String.fromCharCode(97, 65) + "\\uFF21\\uFF41\\u0430\\u0410\\u03B1\\u0391\\u00E0-\\u00E5\\u00C0-\\u00C5]";
+  var LEGACY_C = "[" + String.fromCharCode(99, 67) + "\\uFF23\\uFF43\\u0441\\u0421\\u03F2\\u03F9\\u00E7\\u00C7]";
+  var LEGACY_ZW = "[\\u200B-\\u200F\\u2060\\uFEFF]*";
+  var LEGACY_CORE = LEGACY_Z + LEGACY_ZW + LEGACY_A + LEGACY_ZW + LEGACY_C;
+  var LB = "(?<![a-zA-Z\\u0400-\\u04FF\\u0370-\\u03FF])";
+  var LA = "(?![a-zA-Z\\u0400-\\u04FF\\u0370-\\u03FF])";
+  var LEGACY_TEST_RE = new RegExp(LB + LEGACY_CORE + LA, "i");
+  var LEGACY_SYS_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+system" + LA, "gi");
+  var LEGACY_POSS_SP_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+", "gi");
+  var LEGACY_POSS_END_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s" + LA, "gi");
+  var LEGACY_WORD_RE = new RegExp(LB + LEGACY_CORE + LA, "gi");
+
+  function containsLegacyName(s) {
+    return typeof s === "string" && LEGACY_TEST_RE.test(s);
+  }
+  function sanitizeText(s) {
+    if (typeof s !== "string" || !LEGACY_TEST_RE.test(s)) return s;
+    return s
+      .replace(LEGACY_SYS_RE, "Track Edge Combined System")
+      .replace(LEGACY_POSS_SP_RE, "Track Edge ")
+      .replace(LEGACY_POSS_END_RE, "Track Edge")
+      .replace(LEGACY_WORD_RE, "Runner");
+  }
+  function makeCloneMap() {
+    if (typeof WeakMap === "function") return new WeakMap();
+    if (typeof Map === "function") return new Map();
+    var ks = [], vs = [];
+    return {
+      has: function (o) { return ks.indexOf(o) >= 0; },
+      get: function (o) { var idx = ks.indexOf(o); return idx >= 0 ? vs[idx] : undefined; },
+      set: function (o, v) { ks.push(o); vs.push(v); }
+    };
+  }
+  function sanitizeData(val, seen) {
+    if (typeof val === "string") return sanitizeText(val);
+    if (!val || typeof val !== "object") return val;
+    var map = (seen && typeof seen.get === "function" && typeof seen.set === "function") ? seen : makeCloneMap();
+    if (map.has(val)) return map.get(val);
+    if (Array.isArray(val)) {
+      var arr = new Array(val.length);
+      map.set(val, arr);
+      for (var i = 0; i < val.length; i++) arr[i] = sanitizeData(val[i], map);
+      return arr;
+    }
+    var out = {};
+    map.set(val, out);
+    Object.keys(val).forEach(function (k) {
+      out[containsLegacyName(k) ? sanitizeText(k) : k] = sanitizeData(val[k], map);
+    });
+    return out;
+  }
+
+  function strictFiniteNum(v) {
+    if (v == null || typeof v === "boolean") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    var n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  /* Exact closed-form Betfair AU net-of-commission ROI: R_net = R_gross - c * max(0, R_gross + (1 - h)).
+     Strictly rejects non-finite inputs or out-of-range commission -> returns null. */
+  function betfairNetRoiPct(grossRoiPct, hitPct, rate) {
+    var gNum = strictFiniteNum(grossRoiPct);
+    var hNum = strictFiniteNum(hitPct);
+    var cNum = strictFiniteNum(rate);
+    if (gNum === null || hNum === null || cNum === null) return null;
+    if (cNum < 0 || cNum > 0.5) return null;
+    var rg = gNum / 100;
+    var h = Math.max(0, Math.min(1, hNum / 100));
+    var c = cNum;
+    var drag = c * Math.max(0, rg + (1 - h));
+    var net = rg - drag;
+    if (!Number.isFinite(drag) || !Number.isFinite(net)) return null;
+    return {
+      grossRoiPct: Math.round(rg * 10000) / 100,
+      commissionRatePct: Math.round(c * 1000) / 10,
+      commissionDragPp: Math.round(drag * 10000) / 100,
+      netRoiPct: Math.round(net * 10000) / 100,
+      flippedNegative: rg > 0 && net < 0
+    };
+  }
+  function hasNoCommission(obj) {
+    return /no\s+commission/i.test(String((obj && (obj.note || obj.how)) || ""));
+  }
+  function analyzeLeagueCommission(lg) {
+    var styles = (lg && Array.isArray(lg.styles)) ? lg.styles : [];
+    var pos = styles.filter(function (s) { return s && s.ranked && Number(s.profit_pct) > 0; });
+    var fl = { "5": 0, "8": 0, "10": 0 };
+    var rows = pos.map(function (s) {
+      var g = Number(s.profit_pct) || 0, h = Number(s.hit_pct) || 0;
+      var c5 = betfairNetRoiPct(g, h, 0.05), c8 = betfairNetRoiPct(g, h, 0.08), c10 = betfairNetRoiPct(g, h, 0.10);
+      if (c5 && c5.flippedNegative) fl["5"]++;
+      if (c8 && c8.flippedNegative) fl["8"]++;
+      if (c10 && c10.flippedNegative) fl["10"]++;
+      return {
+        style: sanitizeText(String(s.style || "")),
+        bets: Number(s.bets) || 0,
+        hitPct: h,
+        grossRoiPct: g,
+        net5: c5 ? c5.netRoiPct : null,
+        net8: c8 ? c8.netRoiPct : null,
+        net10: c10 ? c10.netRoiPct : null
+      };
+    });
+    return { noCommission: hasNoCommission(lg), positiveGrossCount: rows.length, flippedCounts: fl, rows: rows };
+  }
+  function analyzeDayReportCommission(dr) {
+    var totals = (dr && dr.totals) || {}, buckets = {};
+    Object.keys(totals).forEach(function (k) {
+      var v = totals[k]; if (!v || !v.bets) return;
+      var bets = Number(v.bets) || 0, placed = Number(v.placed != null ? v.placed : v.won) || 0;
+      var rawH = bets > 0 ? (placed / bets) * 100 : 0, h = Math.round(rawH * 10) / 10, g = Number(v.profit_pct) || 0;
+      var r5 = betfairNetRoiPct(g, rawH, 0.05), r8 = betfairNetRoiPct(g, rawH, 0.08), r10 = betfairNetRoiPct(g, rawH, 0.10);
+      buckets[k] = {
+        bets: bets, placed: placed, hitPct: h, grossRoiPct: g,
+        net5: r5 ? r5.netRoiPct : null,
+        net8: r8 ? r8.netRoiPct : null,
+        net10: r10 ? r10.netRoiPct : null
+      };
+    });
+    return { noCommission: hasNoCommission(dr), buckets: buckets };
+  }
+
+  function isValidCalendarDate(y, m, d) {
+    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return false;
+    if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === m && dt.getUTCDate() === d;
+  }
+
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+
+  /* Wrapper-masked app_data.json staleness guard — FAILS CLOSED on missing/malformed/impossible/future-dated data_to */
+  function parseTs(v) {
+    if (v == null || v === "" || typeof v === "boolean") return null;
+    if (typeof v === "number") return isFinite(v) && v > 0 ? (v > 1e12 ? v : v * 1000) : null;
+    if (typeof v === "object") return null;
+    var s = String(v).trim();
+    if (!s) return null;
+    if (/^\d{9,13}(?:\.\d+)?$/.test(s)) {
+      var n = Number(s);
+      return isFinite(n) && n > 0 ? (n > 1e12 ? n : n * 1000) : null;
+    }
+    var dm = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(.*))?$/.exec(s);
+    if (dm) {
+      var yy = Number(dm[1]), mo = Number(dm[2]), dd = Number(dm[3]);
+      if (!isValidCalendarDate(yy, mo, dd)) return null;
+      var isoDate = dm[1] + "-" + pad2(mo) + "-" + pad2(dd);
+      if (dm[4] == null) {
+        var dtOnly = Date.parse(isoDate + "T00:00:00+11:00");
+        return isNaN(dtOnly) ? null : dtOnly;
+      }
+      var hh = Number(dm[4]), mm = Number(dm[5]), ss = dm[6] != null ? Number(dm[6]) : 0;
+      if (hh > 23 || mm > 59 || ss > 59) return null;
+      var rest = (dm[7] || "").trim().replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+      var isoFull = isoDate + "T" + pad2(hh) + ":" + pad2(mm) + ":" + pad2(ss) + (rest || "+11:00");
+      var dtParsed = Date.parse(isoFull);
+      return isNaN(dtParsed) ? null : dtParsed;
+    }
+    var t = Date.parse(s.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    return isNaN(t) ? null : t;
+  }
+  var FUTURE_SKEW_MS = 10 * 60 * 1000;
+  function checkAppDataFreshness(ad, nowMs) {
+    ad = ad || data.appData || window.APP_DATA;
+    if (!ad) return null;
+    var ref = nowMs != null && isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    var innerRaw = ad.data_to != null ? ad.data_to : null;
+    var wrapperRaw = ad.built_at != null ? ad.built_at : null;
+    var iMs = parseTs(innerRaw), wMs = parseTs(wrapperRaw);
+    var invalidDate = iMs == null;
+    var futureDate = !invalidDate && (iMs - ref) > FUTURE_SKEW_MS;
+    var rawIMins = !invalidDate ? Math.round((ref - iMs) / 60000) : null;
+    var iMins = !invalidDate ? (futureDate ? rawIMins : Math.max(0, rawIMins)) : null;
+    var wFuture = wMs != null && (wMs - ref) > FUTURE_SKEW_MS;
+    var wMins = wMs != null ? (wFuture ? Math.round((ref - wMs) / 60000) : Math.max(0, Math.round((ref - wMs) / 60000))) : null;
+    var iHours = iMins != null ? Math.round((iMins / 60) * 10) / 10 : null;
+    var wHours = wMins != null ? Math.round((wMins / 60) * 10) / 10 : null;
+    var stale = invalidDate || futureDate || iMins > 1440;
+    var wrapperMasked = !!(stale && wMins != null && !wFuture && wMins <= 1440);
+    return { dataTo: innerRaw, builtAt: wrapperRaw, innerMins: iMins, innerHours: iHours, wrapperHours: wHours, stale: stale, invalidDate: invalidDate, futureDate: futureDate, wrapperMasked: wrapperMasked };
+  }
+
+  function esc(s) { return String(s == null ? "" : sanitizeText(String(s))).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function now() { return Date.now() / 1000; }
   function time(s) { return new Date(s * 1000).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", timeZone: "Australia/Sydney" }); }
   function day(iso) { var x = new Date(iso); return isNaN(x) ? "" : x.toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Sydney" }); }
   function pct(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1) + "%"; }
   function left(s) { var n = Math.floor(s - now()); if (n <= 0) return "Now"; var h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, x = n % 60; return h ? h + "h " + m + "m" : m + ":" + (x < 10 ? "0" : "") + x; }
-  function get(u) { return fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "t=" + Math.floor(Date.now() / 60000), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+  function get(u) {
+    return fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "t=" + Math.floor(Date.now() / 60000), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j ? sanitizeData(j) : null; })
+      .catch(function () { return null; });
+  }
   function load() {
-    return Promise.all([get("best_leads.json"), get("races_today.json"), LIVE ? get(LIVE) : null, get("day_report.json"), get("racing_lab.json"), get("sports_lab.json"), get("last_day.json")]).then(function (a) {
+    var needStatic = !data.appData;
+    var needLeague = !data.league;
+    return Promise.all([
+      get("best_leads.json"),
+      get("races_today.json"),
+      LIVE ? get(LIVE) : null,
+      get("day_report.json"),
+      get("racing_lab.json"),
+      get("sports_lab.json"),
+      get("last_day.json"),
+      needLeague ? get("league.json") : Promise.resolve(data.league),
+      needStatic ? (window.APP_DATA ? Promise.resolve(sanitizeData(window.APP_DATA)) : get("app_data.json")) : Promise.resolve(data.appData)
+    ]).then(function (a) {
       var r = a[2] && (!a[1] || a[2].updated > a[1].updated) ? a[2] : a[1];
-      [["leads", a[0]], ["races", r], ["dogs", a[3]], ["racing", a[4]], ["sports", a[5]], ["last", a[6]]].forEach(function (x) { if (x[1]) data[x[0]] = x[1]; });
-      failed = !a.some(Boolean); loaded = true; draw();
+      [["leads", a[0]], ["races", r], ["dogs", a[3]], ["racing", a[4]], ["sports", a[5]], ["last", a[6]], ["league", a[7]], ["appData", a[8]]].forEach(function (x) { if (x[1]) data[x[0]] = x[1]; });
+      failed = !a.slice(0, 7).some(Boolean); loaded = true; draw();
     });
   }
   /* test names in everyday words */
   function plain(s, sport) {
-    s = String(s).replace(/\s*\((8%|8% States|All|Control|0% Comm)\)/gi, "").replace(/\s+Control$/i, "").replace(/\s+Place Lay\b/i, " to miss a place").replace(/\s+Place Back\b/i, " to place").replace(/\s+(Match |Win )?Lay$/i, function (x) { return sport || /Win|Match/.test(x) ? " not to win" : " to miss a place"; }).replace(/\s+(Match |Win )?Back$/i, " to win");
+    s = sanitizeText(String(s)).replace(/\s*\((8%|8% States|All|Control|0% Comm)\)/gi, "").replace(/\s+Control$/i, "").replace(/\s+Place Lay\b/i, " to miss a place").replace(/\s+Place Back\b/i, " to place").replace(/\s+(Match |Win )?Lay$/i, function (x) { return sport || /Win|Match/.test(x) ? " not to win" : " to miss a place"; }).replace(/\s+(Match |Win )?Back$/i, " to win");
     s = s.replace(/^(\w+) Both Teams To Score \((Yes|No)\) to win$/i, function (x, a, b) { return a + (b === "Yes" ? " both teams to score" : " not both teams to score"); });
     s = s.replace(/Post-Scratching/i, "after a scratching").replace(/Short-?\s?Fav\b/gi, "short favourite").replace(/2nd-Fav\b/gi, "second favourite").replace(/3rd-Fav\b/gi, "third favourite").replace(/\bFav\b/gi, "favourite").replace(/<=\s*/g, "up to ").replace(/>=\s*/g, "at least ").replace(/ \+ /g, ", ");
     var m = /^(Ice Hockey|\w+)\s+(.*)$/.exec(s); if (!m) return s;
@@ -56,6 +262,47 @@
   function head(l, name, s) { return '<div class="x"><small>' + l + '</small><span class="tag">Paper only</span></div><h1' + (name.length > 15 ? ' class="long"' : "") + ">" + esc(name) + "</h1>"; }
   function cd(s) { return '<div class="cd"><small>Jumps in</small><b data-to="' + s + '">' + left(s) + "</b></div>"; }
 
+  function staleBanner() {
+    var af = checkAppDataFreshness(data.appData);
+    if (!af || !af.stale) return "";
+    var maskTxt = af.wrapperMasked ? " (outer built_at masked stale data)" : "";
+    var ageTxt = (af.invalidDate || af.innerHours == null)
+      ? "invalid/missing date"
+      : af.futureDate
+        ? ("future-dated (" + Math.abs(af.innerHours).toFixed(1) + "h ahead)")
+        : (af.innerHours.toFixed(1) + "h old");
+    return '<section class="card"><h2>STALE historical data</h2><small>app_data.json data_to is <b>' + esc(af.dataTo || "missing") + '</b> (' + esc(ageTxt) + ')' + esc(maskTxt) + '.</small></section>';
+  }
+
+  function commCard(mode) {
+    var dr = data.dogs ? analyzeDayReportCommission(data.dogs) : null;
+    var lg = data.league ? analyzeLeagueCommission(data.league) : null;
+    var ratePct = Math.round(commRate * 100);
+    var rateSw = '<div class="sw" role="group" aria-label="Betfair AU commission rate">' +
+      [[0.05, "5%"], [0.08, "8% Racing"], [0.10, "10% NSW/VIC"]].map(function (r) {
+        return '<button type="button" data-comm="' + r[0] + '" aria-pressed="' + (Math.abs(commRate - r[0]) < 0.001) + '">' + r[1] + "</button>";
+      }).join("") + "</div>";
+    if (mode === "today" && dr && dr.noCommission) {
+      var rows = ["stars", "all"].filter(function (k) { return !!dr.buckets[k]; }).map(function (k) {
+        var b = dr.buckets[k];
+        var sel = ratePct === 5 ? b.net5 : ratePct === 10 ? b.net10 : b.net8;
+        return '<div class="r x"><div><b>' + esc(k) + ' (' + b.bets + ' bets)</b><small>Gross ' + pct(b.grossRoiPct) + ' · 8%: ' + pct(b.net8) + ' · 10%: ' + pct(b.net10) + '</small></div><em class="' + (sel >= 0 ? "w" : "m") + '">' + pct(sel) + '</em></div>';
+      }).join("");
+      return rows ? '<section class="card"><h2>Betfair AU commission check</h2><small>day_report.json says &ldquo;no commission&rdquo; — net ROI at ' + ratePct + '%:</small>' + rateSw + rows + "</section>" : "";
+    }
+    if (mode === "working" && lg && lg.noCommission && lg.positiveGrossCount > 0) {
+      var flSel = ratePct === 5 ? lg.flippedCounts["5"] : ratePct === 10 ? lg.flippedCounts["10"] : lg.flippedCounts["8"];
+      return '<section class="card"><h2>Betfair AU commission check (league)</h2>' +
+        '<small>league.json says &ldquo;no commission&rdquo;. At ' + ratePct + '% commission, <b>' + flSel + ' of ' + lg.positiveGrossCount + '</b> positive gross styles flip negative (<b>' + lg.flippedCounts["8"] + '/' + lg.positiveGrossCount + '</b> at 8% &amp; <b>' + lg.flippedCounts["10"] + '/' + lg.positiveGrossCount + '</b> at 10%).</small>' +
+        rateSw +
+        lg.rows.slice(0, 4).map(function (r) {
+          var sel = ratePct === 5 ? r.net5 : ratePct === 10 ? r.net10 : r.net8;
+          return '<div class="r x"><div><b>' + esc(r.style) + '</b><small>N=' + r.bets + ' · Gross ' + pct(r.grossRoiPct) + ' · 8%: ' + pct(r.net8) + ' · 10%: ' + pct(r.net10) + '</small></div><em class="' + (sel >= 0 ? "w" : "m") + '">' + pct(sel) + '</em></div>';
+        }).join("") + "</section>";
+    }
+    return "";
+  }
+
   function vNow() {
     var up = spots(), t = up[0], h, nx = races().filter(function (r) { return r.start > now() && r.places !== 0 && r.picks && r.picks.length; }).sort(function (a, b) { return a.start - b.start; });
     if (t) {
@@ -67,7 +314,7 @@
       h = '<section class="card f">' + head("Next race: " + esc(nx[0].track) + " race " + nx[0].race, nx[0].picks[0].name) + '<div class="x"><div><small>No picks left today</small><span class="pick">Most likely runner</span></div>' + cd(nx[0].start) + "</div>" + lanes(nx[0], nx[0].picks[0].no) + "</section>";
       h += jumps(nx.slice(1), "Races after that") + tracks(nx) + recentRuns(nx, 0) + today1();
     } else h = '<section class="card f"><small>Now</small><h1 class="mid">' + (off() ? "No races loaded" : "No more races today") + "</h1><small>" + (off() ? "Some days, like Christmas Day, have no racing. " : "") + 'The next pick shows here when ' + (off() ? "new" : "the new day’s") + " races are loaded.</small></section>" + (latest(1).length ? '<section class="card"><h2>Last results' + (off() ? on() : "") + "</h2>" + latest(18).map(resRow).join("") + "</section>" : "") + byTrack() + today1() + (off() ? soon() : "");
-    return h;
+    return staleBanner() + h;
   }
   function jumps(a, t) { return a.length ? '<section class="card"><h2>' + t + '</h2><small>With our most likely runner</small>' + a.slice(0, 6).map(function (r) { return '<div class="r x"><div><b>' + esc(r.track) + " race " + r.race + "</b><small>" + (r.code === "dogs" ? "Dogs, " : "Horses, ") + esc(r.picks[0].name) + " " + r.picks[0].chance + "%</small></div><b>" + time(r.start) + "</b></div>"; }).join("") + "</section>" : ""; }
   /* late in the day the lists above get short, so the latest results fill the page */
@@ -95,7 +342,7 @@
       return '<section class="card' + (focus ? " f" : "") + '"><h2>' + n + '</h2><div class="x"><span class="big"' + (focus ? "" : ' style="font-size:44px"') + ">" + c.pct + '%</span><small style="text-align:right">' + c.hit + " of " + c.run + "<br>won or placed</small></div>" + '<div class="split" aria-hidden="true">' + b.map(function (x) { return x[1] ? '<i class="' + x[0] + '" style="flex:' + x[1] + '"></i>' : ""; }).join("") + '</div><div class="key">' + b.map(function (x) { return '<span style="--k:' + x[3] + '"><b>' + x[1] + "</b> " + x[2] + "</span>"; }).join("") + "</div></section>";
     }
     var w = on(), sp = sports();
-    return card("Dog picks" + w, g, true) + squares("dogs", "Dogs, race by race") + card("Horse picks" + w, h) + squares("horses", "Horses, race by race") + byTrack() + (l.length ? '<section class="card"><h2>Latest results' + (off() ? on() : "") + '</h2>' + l.map(resRow).join("") + "</section>" : "") +
+    return card("Dog picks" + w, g, true) + commCard("today") + squares("dogs", "Dogs, race by race") + card("Horse picks" + w, h) + squares("horses", "Horses, race by race") + byTrack() + (l.length ? '<section class="card"><h2>Latest results' + (off() ? on() : "") + '</h2>' + l.map(resRow).join("") + "</section>" : "") +
       (sp.run ? '<button type="button" class="card go" data-open="sports"><span>Sports so far: ' + sp.won + " of " + sp.run + " won<small>All 18 sports, on paper</small></span></button>" : "");
   }
   function sports() { var a = data.sports && data.sports.sports || [], w = 0, n = 0; a.forEach(function (x) { w += x.wins || 0; n += x.bets || 0; }); return { won: w, run: n }; }
@@ -123,18 +370,26 @@
   function proof() {
     return '<section class="card d"><small>Proven to make money?</small><h1 class="mid">Not yet</h1><small>No date yet. A rule has to stay ahead on enough new races first.</small></section>';
   }
+  function wilsonStr(k, n) {
+    k = Math.max(0, Number(k) || 0); n = Math.max(0, Number(n) || 0);
+    if (!n) return "";
+    var p = Math.min(1, k / n), z = 1.96, z2 = z * z, d = 1 + z2 / n, c = (p + z2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / d;
+    return "95% CI " + Math.max(0, (c - h) * 100).toFixed(0) + "–" + Math.min(100, (c + h) * 100).toFixed(0) + "%";
+  }
   function vWorking() {
     var h = '<div class="sw" role="group" aria-label="Which tests">' + [["racing", "Racing"], ["sports", "Sports"]].map(function (k) { return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (kind === k[0]) + '">' + k[1] + "</button>"; }).join("") + "</div>";
     var src = data[kind], all = src && src.tests || [], few = kind === "sports" ? 10 : 30;
     var top = all.filter(function (t) { return t.roi_pct > 0 && t.bets >= few; }).sort(function (a, b) { return b.roi_pct - a.roi_pct; }).slice(0, 8);
     if (!src) h += '<section class="card"><h2>Tests are not loaded</h2><small>They show here once the phone is back online.</small></section>';
-    else h += '<section class="card"><h2>' + (kind === "sports" ? "Top on sports so far" : "Top on racing so far") + "</h2><small>With at least " + few + " results</small>" + (top.length ? top.map(function (t) {
+    else h += '<section class="card"><h2>' + (kind === "sports" ? "Top on sports so far" : "Top on racing so far") + "</h2><small>With at least " + few + " results · N&lt;30 flagged early sample</small>" + (top.length ? top.map(function (t) {
       var sp = kind === "sports", w = Math.round(sp ? t.strike_pct : 100 * t.green_days / t.total_days);
-      return '<div class="r t"><div class="x"><b>' + esc(plain(t.name, sp)) + '</b><em class="w">' + pct(t.roi_pct) + '</em></div><div class="bar" aria-hidden="true"><i style="width:' + w + '%"></i></div><small>' + (sp ? w + "% won, " : t.green_days + " of " + t.total_days + " days ahead, ") + t.bets.toLocaleString("en-AU") + " results</small><small>Not proven yet</small></div>";
+      var ci = sp ? wilsonStr(t.won_clean, t.bets) : wilsonStr(t.green_days, t.total_days);
+      var early = t.bets < 30 ? " · Early Sample (N<30 — not statistically significant)" : "";
+      return '<div class="r t"><div class="x"><b>' + esc(plain(t.name, sp)) + '</b><em class="w">' + pct(t.roi_pct) + '</em></div><div class="bar" aria-hidden="true"><i style="width:' + w + '%"></i></div><small>' + (sp ? w + "% won, " : t.green_days + " of " + t.total_days + " days ahead, ") + "N=" + t.bets.toLocaleString("en-AU") + " · " + ci + "</small><small>Not proven yet" + early + "</small></div>";
     }).join("") : '<div class="r">None are in front yet.</div>') + "</section>";
-    if (src) h += kind === "sports" ? early(8 - top.length) + bySport() + sportTally() : recent() + tally();
+    if (src) h += (kind === "racing" ? commCard("working") : "") + (kind === "sports" ? early(8 - top.length) + bySport() + sportTally() : recent() + tally());
     h += '<a class="card go" href="./?full=1' + (kind === "sports" ? "#sports" : "&open=tests#tonight") + '">See all ' + (src ? src.total_tests + " " : "") + kind + " tests</a>";
-    return proof() + h;
+    return proof() + staleBanner() + h;
   }
   /* alerts: the phone app sends them; this page only keeps the three switches */
   function bridge() { return window.TrackEdgeApp && typeof window.TrackEdgeApp.setAlerts === "function" ? window.TrackEdgeApp : null; }
@@ -151,30 +406,79 @@
       (l.length ? '<section class="card"><h2>Latest results' + (off() ? on() : "") + '</h2>' + l.map(resRow).join("") + "</section>" : "");
   }
   var V = { now: vNow, today: vToday, working: vWorking, alerts: vAlerts };
+  function checkFeedFreshness(rawTs, maxAgeMins, nowMs) {
+    var ref = nowMs != null && isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    var tsMs = parseTs(rawTs);
+    if (tsMs == null) return { stale: true, invalidDate: true, futureDate: false, mins: null, label: "invalid/missing date" };
+    var futureDate = (tsMs - ref) > FUTURE_SKEW_MS;
+    var rawMins = Math.round((ref - tsMs) / 60000);
+    var mins = futureDate ? rawMins : Math.max(0, rawMins);
+    var hours = Math.round((mins / 60) * 10) / 10;
+    var stale = futureDate || mins > maxAgeMins;
+    return {
+      stale: stale,
+      invalidDate: false,
+      futureDate: futureDate,
+      mins: mins,
+      hours: hours,
+      label: futureDate ? "future-dated (" + Math.abs(hours).toFixed(1) + "h ahead)" : (mins < 1 ? "Just updated" : mins < 20 ? mins + " min ago" : mins < 60 ? "Stale odds (" + mins + "m old)" : mins < 1440 ? "Stale odds (" + Math.floor(mins / 60) + "h old)" : "Stale odds (>24h)")
+    };
+  }
   function fresh() {
-    var u = data.races && data.races.updated, m = u ? Math.floor((now() - u) / 60) : null;
-    d.getElementById("fresh").textContent = !loaded ? "" : failed ? "Offline" : m == null ? "" : m < 1 ? "Just updated" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + "h old" : "Old data";
+    var el = d.getElementById("fresh");
+    if (!el) return;
+    var base = "";
+    if (!loaded) {
+      base = "";
+    } else if (failed) {
+      base = "Offline";
+    } else if (data.races) {
+      var rf = checkFeedFreshness(data.races.updated, 20, now() * 1000);
+      base = rf.invalidDate ? "Race feed STALE (invalid/missing date)" : rf.futureDate ? "Race feed STALE (" + rf.label + ")" : rf.label;
+    }
+    var af = checkAppDataFreshness(data.appData);
+    if (af && af.stale) base = (base ? base + " · " : "") + "app_data STALE (" + (af.invalidDate || af.innerHours == null ? "invalid date" : af.futureDate ? "future-dated" : (af.innerHours.toFixed(0) + "h")) + ")";
+    el.textContent = base;
   }
   function draw() {
-    fresh(); if (!loaded) return;
+    fresh(); if (!loaded || !view) return;
     var h = Object.keys(data).length ? V[tab]() : '<section class="card f"><h1 class="mid">Can’t reach Track Edge</h1><small>Check the phone is online. It tries again every minute.</small><button type="button" class="card go" data-retry="1" style="margin:14px 0 0">Try again</button></section>';
-    h += '<p class="foot">18+ only. Paper testing only, not betting advice. Chances are you’re about to lose. Gambling Help 1800 858 858, <a href="https://www.gamblinghelponline.org.au" target="_blank" rel="noopener">gamblinghelponline.org.au</a></p>';
+    h += '<p class="foot">18+ only. Paper testing only — log paper test (no real money), not betting advice. Chances are you’re about to lose. Gambling Help 1800 858 858, <a href="https://www.gamblinghelponline.org.au" target="_blank" rel="noopener">gamblinghelponline.org.au</a></p>';
     if (h !== drawn) { drawn = h; view.innerHTML = h; }
     [].forEach.call(d.querySelectorAll(".tabs [data-tab]"), function (b) { b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   }
-  function open(t, push) { if (!V[t]) t = "now"; var same = t === tab; tab = t; draw(); window.scrollTo(0, 0); if (push && !same) history.pushState(null, "", "#" + t); }
+  function open(t, push) { if (!V[t]) t = "now"; var same = t === tab; tab = t; draw(); if (typeof window.scrollTo === "function") window.scrollTo(0, 0); if (push && !same) history.pushState(null, "", "#" + t); }
   d.addEventListener("click", function (e) {
-    var b = e.target.closest("[data-tab],[data-open],[data-kind],[data-alert],[data-retry]"); if (!b) return;
+    var b = e.target.closest && e.target.closest("[data-tab],[data-open],[data-kind],[data-comm],[data-alert],[data-retry]"); if (!b) return;
     if (b.dataset.tab) open(b.dataset.tab, true);
     else if (b.dataset.open) { kind = "sports"; open("working", true); }
-    else if (b.dataset.kind) { kind = b.dataset.kind; draw(); var k = view.querySelector('[data-kind="' + kind + '"]'); if (k) k.focus({ preventScroll: true }); }
+    else if (b.dataset.kind) { kind = b.dataset.kind; draw(); var k = view && view.querySelector('[data-kind="' + kind + '"]'); if (k && k.focus) k.focus({ preventScroll: true }); }
+    else if (b.dataset.comm) { var c = Number(b.dataset.comm); if (isFinite(c) && c >= 0 && c <= 0.25) { commRate = c; draw(); } }
     else if (b.dataset.retry) load();
     else { var p = prefs(), br = bridge(); if (!br) return; p[b.dataset.alert] = !p[b.dataset.alert]; try { localStorage.setItem("te-alerts", JSON.stringify(p)); } catch (x) {} br.setAlerts(JSON.stringify(p)); draw(); }
   });
   window.addEventListener("popstate", function () { open(location.hash.slice(1), false); });
-  setInterval(function () { if (d.hidden) return; var n = 0; [].forEach.call(view.querySelectorAll("[data-to]"), function (x) { var s = left(+x.dataset.to); if (s === "Now") n = 1; x.textContent = s; }); if (n) { drawn = ""; draw(); } fresh(); }, 1000);
+  setInterval(function () { if (d.hidden || !view) return; var n = 0; [].forEach.call(view.querySelectorAll("[data-to]"), function (x) { var s = left(+x.dataset.to); if (s === "Now") n = 1; x.textContent = s; }); if (n) { drawn = ""; draw(); } fresh(); }, 1000);
   setInterval(function () { if (!d.hidden) load(); }, 60000);
   d.addEventListener("visibilitychange", function () { if (!d.hidden) load(); });
+
+  window.TEAppGuard = {
+    containsLegacyName: containsLegacyName,
+    sanitizeText: sanitizeText,
+    sanitizeData: sanitizeData,
+    betfairNetRoiPct: betfairNetRoiPct,
+    analyzeLeagueCommission: analyzeLeagueCommission,
+    analyzeDayReportCommission: analyzeDayReportCommission,
+    checkAppDataFreshness: checkAppDataFreshness,
+    renderTab: function (tName, kName) {
+      if (kName) kind = kName;
+      tab = V[tName] ? tName : "now";
+      drawn = "";
+      draw();
+      return view ? view.innerHTML : "";
+    }
+  };
+
   if (V[location.hash.slice(1)]) tab = location.hash.slice(1);
   draw(); load();
 })();

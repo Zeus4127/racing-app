@@ -83,7 +83,11 @@
     var rows = L.tests.filter(F[show][1]), few = all ? rows : rows.slice(0, 8), hid = L.kept_private || [];
     lab.innerHTML = "<h3>All " + L.total_tests + ' racing tests</h3><p>Paper only. Most of these results are worked out from about 38 days of saved races, so none is proven yet.</p><div class="np-fil" role="group" aria-label="Which tests to show">' +
       Object.keys(F).map(function (n) { return '<button type="button" data-lab="' + n + '" aria-pressed="' + (n === show) + '">' + F[n][0] + " " + L.tests.filter(F[n][1]).length + "</button>"; }).join("") + "</div><ul>" +
-      few.map(function (x) { return '<li><span class="np-tag">' + (x.code === "dogs" ? "Dogs" : "Horses") + "</span><div><b>" + esc(x.name) + "</b><small>" + esc(x.rule_short) + "</small><small>" + x.bets.toLocaleString("en-AU") + " bets, " + x.green_days + " of " + x.total_days + " days ahead, last 30 bets " + pct(x.recent30_roi) + '</small></div><em class="' + (x.roi_pct > 0 ? "" : "neg") + '">' + pct(x.roi_pct) + "</em></li>"; }).join("") + "</ul>" +
+      few.map(function (x) {
+        var early = x.bets < 30 ? ' <span class="te90-early">Early Sample (N&lt;30 &mdash; not statistically significant)</span>' : "";
+        var ciTxt = (window.TE90 && window.TE90.wilsonCI && x.total_days) ? (function () { var c = window.TE90.wilsonCI(x.green_days, x.total_days); return ", green-day 95% CI " + c.lo.toFixed(0) + "–" + c.hi.toFixed(0) + "%"; })() : "";
+        return '<li><span class="np-tag">' + (x.code === "dogs" ? "Dogs" : "Horses") + "</span><div><b>" + esc(x.name) + "</b>" + early + "<small>" + esc(x.rule_short) + "</small><small>N=" + x.bets.toLocaleString("en-AU") + " bets, " + x.green_days + " of " + x.total_days + " days ahead" + ciTxt + ", last 30 bets " + pct(x.recent30_roi) + '</small></div><em class="' + (x.roi_pct > 0 ? "" : "neg") + '">' + pct(x.roi_pct) + "</em></li>";
+      }).join("") + "</ul>" +
       (rows.length > 8 ? '<button type="button" class="np-b" data-lab="all" aria-expanded="' + all + '">' + (all ? "Show the first 8" : "Show all " + rows.length) + "</button>" : "") +
       (hid.length ? '<p class="np-priv">' + hid.length + " more tests are running but their results stay private, because they use bookmaker prices: " + hid.map(esc).join("; ") + ".</p>" : "");
   }
