@@ -1,8 +1,6 @@
-/* Track Edge Institutional Paper-Testing Honesty, <1 KB SVG Calibration Gauge,
-   Wilson 95% CI, Max Drawdown, Betfair AU 5%/8%/10% Commission-Drag Estimator,
-   Wrapper-Masked app_data.json Staleness Guard, Defensive Runtime Sanitizer &
-   IndexedDB Paper Blackbook (Wave 6 Quant Hardening).
-   Read-only over published JSON. Law 2: 18+ paper testing only — zero live betting. */
+/* Track Edge data-age bar, commission what-if and paper watchlist (saved on this device).
+   Every result comes from TEStats (the one formatter). Reads published files only; edits no text another file has drawn.
+   18+ paper testing only. */
 (function () {
   "use strict";
   var D = document, W = window;
@@ -10,24 +8,7 @@
   var DATA = { leads: null, races: null, racing: null, sports: null, goal: null, league: null, dayReport: null, appData: null };
   var STARRED = {};
   var OPEN_BB = false;
-  var COMM_RATE = 0.08; /* Default 8% Betfair AU racing commission (QLD/SA/WA/TAS/ACT/NT) */
-  var SANITIZING_DOM = false;
-
-  /* Programmatic legacy third-party owner name pattern (never stored literally).
-     Matches ASCII, fullwidth, Cyrillic/Greek lookalikes, and zero-width disguised forms
-     while avoiding false positives inside ordinary words. */
-  var LEGACY_Z = "[" + String.fromCharCode(122, 90) + "\\uFF3A\\uFF5A\\u0396\\u0417]";
-  var LEGACY_A = "[" + String.fromCharCode(97, 65) + "\\uFF21\\uFF41\\u0430\\u0410\\u03B1\\u0391\\u00E0-\\u00E5\\u00C0-\\u00C5]";
-  var LEGACY_C = "[" + String.fromCharCode(99, 67) + "\\uFF23\\uFF43\\u0441\\u0421\\u03F2\\u03F9\\u00E7\\u00C7]";
-  var LEGACY_ZW = "[\\u200B-\\u200F\\u2060\\uFEFF]*";
-  var LEGACY_CORE = LEGACY_Z + LEGACY_ZW + LEGACY_A + LEGACY_ZW + LEGACY_C;
-  var LB = "(?<![a-zA-Z\\u0400-\\u04FF\\u0370-\\u03FF])";
-  var LA = "(?![a-zA-Z\\u0400-\\u04FF\\u0370-\\u03FF])";
-  var LEGACY_TEST_RE = new RegExp(LB + LEGACY_CORE + LA, "i");
-  var LEGACY_SYS_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+system" + LA, "gi");
-  var LEGACY_POSS_SP_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+", "gi");
-  var LEGACY_POSS_END_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s" + LA, "gi");
-  var LEGACY_WORD_RE = new RegExp(LB + LEGACY_CORE + LA, "gi");
+  var COMM_RATE = null; /* the visitor's choice; until then the lowest rate the feeds state */
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -35,203 +16,7 @@
     });
   }
 
-  function containsLegacyName(s) {
-    return typeof s === "string" && LEGACY_TEST_RE.test(s);
-  }
-
-  function sanitizeText(s) {
-    if (typeof s !== "string" || !LEGACY_TEST_RE.test(s)) return s;
-    return s
-      .replace(LEGACY_SYS_RE, "Track Edge Combined System")
-      .replace(LEGACY_POSS_SP_RE, "Track Edge ")
-      .replace(LEGACY_POSS_END_RE, "Track Edge")
-      .replace(LEGACY_WORD_RE, "Runner");
-  }
-
-  function makeCloneMap() {
-    if (typeof WeakMap === "function") return new WeakMap();
-    if (typeof Map === "function") return new Map();
-    var ks = [], vs = [];
-    return {
-      has: function (o) { return ks.indexOf(o) >= 0; },
-      get: function (o) { var idx = ks.indexOf(o); return idx >= 0 ? vs[idx] : undefined; },
-      set: function (o, v) { ks.push(o); vs.push(v); }
-    };
-  }
-  function makeSeen() {
-    return typeof WeakSet === "function" ? new WeakSet() : [];
-  }
-  function hasSeen(seen, obj) {
-    return typeof WeakSet === "function" && seen instanceof WeakSet ? seen.has(obj) : seen.indexOf(obj) >= 0;
-  }
-  function addSeen(seen, obj) {
-    if (typeof WeakSet === "function" && seen instanceof WeakSet) seen.add(obj);
-    else seen.push(obj);
-  }
-
-  function sanitizeData(val, seen) {
-    if (typeof val === "string") return sanitizeText(val);
-    if (!val || typeof val !== "object") return val;
-    var map = (seen && typeof seen.get === "function" && typeof seen.set === "function") ? seen : makeCloneMap();
-    if (map.has(val)) return map.get(val);
-    if (Array.isArray(val)) {
-      var arr = new Array(val.length);
-      map.set(val, arr);
-      for (var i = 0; i < val.length; i++) arr[i] = sanitizeData(val[i], map);
-      return arr;
-    }
-    var out = {};
-    map.set(val, out);
-    var keys = Object.keys(val);
-    for (var j = 0; j < keys.length; j++) {
-      var k = keys[j];
-      var cleanK = containsLegacyName(k) ? sanitizeText(k) : k;
-      out[cleanK] = sanitizeData(val[k], map);
-    }
-    return out;
-  }
-
-  function sanitizeInPlace(val, seen) {
-    if (!val || typeof val !== "object") return val;
-    seen = seen || makeSeen();
-    if (hasSeen(seen, val)) return val;
-    addSeen(seen, val);
-    if (Array.isArray(val)) {
-      for (var i = 0; i < val.length; i++) {
-        if (typeof val[i] === "string") val[i] = sanitizeText(val[i]);
-        else if (val[i] && typeof val[i] === "object") sanitizeInPlace(val[i], seen);
-      }
-      return val;
-    }
-    var keys = Object.keys(val);
-    for (var j = 0; j < keys.length; j++) {
-      var k = keys[j];
-      var v = val[k];
-      if (typeof v === "string") {
-        if (containsLegacyName(v)) val[k] = sanitizeText(v);
-      } else if (v && typeof v === "object") {
-        sanitizeInPlace(v, seen);
-      }
-      if (containsLegacyName(k)) {
-        var nk = sanitizeText(k);
-        val[nk] = val[k];
-        delete val[k];
-      }
-    }
-    return val;
-  }
-
-  function sanitizeDOM(root) {
-    if (!root || SANITIZING_DOM) return 0;
-    SANITIZING_DOM = true;
-    var scrubbed = 0;
-    try {
-      var walk = function (node) {
-        if (!node) return;
-        if (node.nodeType === 3) {
-          if (containsLegacyName(node.nodeValue)) {
-            node.nodeValue = sanitizeText(node.nodeValue);
-            scrubbed++;
-          }
-          return;
-        }
-        var tag = node.tagName ? String(node.tagName).toUpperCase() : "";
-        if (tag === "SCRIPT" || tag === "STYLE") return;
-        if (node.getAttribute && node.setAttribute) {
-          ["title", "aria-label", "alt"].forEach(function (attr) {
-            var av = node.getAttribute(attr);
-            if (containsLegacyName(av)) {
-              node.setAttribute(attr, sanitizeText(av));
-              scrubbed++;
-            }
-          });
-        }
-        var kids = node.childNodes || node.children || [];
-        for (var i = 0; i < kids.length; i++) walk(kids[i]);
-      };
-      walk(root);
-    } finally {
-      SANITIZING_DOM = false;
-    }
-    return scrubbed;
-  }
-
-  function wrapSanitizedResponse(resp) {
-    if (!resp || resp.__te90Sanitized) return resp;
-    return {
-      __te90Sanitized: true,
-      ok: resp.ok,
-      status: resp.status,
-      statusText: resp.statusText,
-      headers: resp.headers,
-      url: resp.url,
-      redirected: resp.redirected,
-      type: resp.type,
-      json: function () {
-        return resp.json().then(function (d) { return sanitizeData(d); });
-      },
-      text: function () {
-        return typeof resp.text === "function"
-          ? resp.text().then(function (t) { return sanitizeText(t); })
-          : Promise.resolve("");
-      },
-      clone: function () {
-        return typeof resp.clone === "function" ? wrapSanitizedResponse(resp.clone()) : resp;
-      }
-    };
-  }
-
-  /* Intercept JSON fetches at runtime to mask legacy third-party owner names without modifying live files */
-  function installFetchSanitizer() {
-    if (W.__te90FetchSanitized || typeof W.fetch !== "function") return;
-    var origFetch = W.fetch;
-    W.__te90FetchSanitized = true;
-    W.fetch = function (input, init) {
-      var url = typeof input === "string" ? input : (input && input.url ? String(input.url) : "");
-      var isJsonFeed = /\.json(?:$|[?#])/i.test(url);
-      var p = origFetch.apply(W, arguments);
-      if (!isJsonFeed || !p || typeof p.then !== "function") return p;
-      return p.then(function (resp) {
-        if (!resp || !resp.ok) return resp;
-        return wrapSanitizedResponse(resp);
-      });
-    };
-  }
-
-  /* Exact Wilson score 95% confidence interval for binomial proportion k / n */
-  function wilsonCI(k, n, z) {
-    z = z || 1.96;
-    k = Math.max(0, Number(k) || 0);
-    n = Math.max(0, Number(n) || 0);
-    if (!n) return { lo: 0, hi: 0, p: 0, n: 0 };
-    var p = Math.min(1, k / n), z2 = z * z, denom = 1 + z2 / n;
-    var center = (p + z2 / (2 * n)) / denom;
-    var half = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / denom;
-    return {
-      lo: Math.max(0, (center - half) * 100),
-      hi: Math.min(100, (center + half) * 100),
-      p: p * 100,
-      n: n
-    };
-  }
-
-  /* Suppress statistically invalid small-sample z-scores (prevents N=2/3 variance collapse) */
-  function safeLuckZ(z, bets) {
-    var b = Number(bets) || 0, zv = Number(z);
-    if (b < 30 || !isFinite(zv)) return null;
-    return zv;
-  }
-
-  function isEarlySample(bets) {
-    var b = Number(bets) || 0;
-    return b > 0 && b < 30;
-  }
-
-  function earlyBadgeHtml(bets) {
-    return isEarlySample(bets)
-      ? '<span class="te90-early" title="Under 30 settled paper bets: variance too wide to infer skill">Early Sample (N&lt;30 &mdash; not statistically significant)</span>'
-      : "";
-  }
+  var containsLegacyName = W.TEClean.has, sanitizeText = W.TEClean.text, sanitizeData = W.TEClean.data, sanitizeInPlace = W.TEClean.inPlace;
 
   function strictFiniteNum(v) {
     if (v == null || typeof v === "boolean") return null;
@@ -269,145 +54,7 @@
   }
 
   function hasNoCommissionDisclosure(obj) {
-    var note = String((obj && (obj.note || obj.how)) || "");
-    return /no\s+commission/i.test(note);
-  }
-
-  function analyzeLeagueCommission(leagueData) {
-    var styles = (leagueData && Array.isArray(leagueData.styles)) ? leagueData.styles : [];
-    var noComm = hasNoCommissionDisclosure(leagueData);
-    var pos = styles.filter(function (s) {
-      return s && s.ranked && Number(s.profit_pct) > 0;
-    });
-    var flipped = { "5": 0, "8": 0, "10": 0, "8_slip": 0 };
-    var rows = pos.map(function (s) {
-      var g = Number(s.profit_pct) || 0;
-      var h = Number(s.hit_pct) || 0;
-      var c5 = betfairNetRoiPct(g, h, 0.05, 0);
-      var c8 = betfairNetRoiPct(g, h, 0.08, 0);
-      var c10 = betfairNetRoiPct(g, h, 0.10, 0);
-      var c8s = betfairNetRoiPct(g, h, 0.08, 1.5);
-      if (c5 && c5.flippedNegative) flipped["5"]++;
-      if (c8 && c8.flippedNegative) flipped["8"]++;
-      if (c10 && c10.flippedNegative) flipped["10"]++;
-      if (c8s && c8s.flippedNegative) flipped["8_slip"]++;
-      return {
-        style: sanitizeText(String(s.style || "")),
-        bets: Number(s.bets) || 0,
-        hitPct: h,
-        grossRoiPct: g,
-        net5: c5 ? c5.netRoiPct : null,
-        net8: c8 ? c8.netRoiPct : null,
-        net10: c10 ? c10.netRoiPct : null,
-        net8Slip: c8s ? c8s.netRoiPct : null,
-        drag5Pp: c5 ? c5.commissionDragPp : null,
-        drag8Pp: c8 ? c8.commissionDragPp : null,
-        drag10Pp: c10 ? c10.commissionDragPp : null,
-        flipped5: !!(c5 && c5.flippedNegative),
-        flipped8: !!(c8 && c8.flippedNegative),
-        flipped10: !!(c10 && c10.flippedNegative)
-      };
-    });
-    return {
-      noCommission: noComm,
-      note: sanitizeText(String((leagueData && leagueData.note) || "")),
-      totalRanked: styles.filter(function (s) { return s && s.ranked; }).length,
-      positiveGrossCount: rows.length,
-      flippedCounts: flipped,
-      survivingAt5: rows.length - flipped["5"],
-      survivingAt8: rows.length - flipped["8"],
-      survivingAt10: rows.length - flipped["10"],
-      rows: rows
-    };
-  }
-
-  function analyzeDayReportCommission(dayReportData) {
-    var totals = (dayReportData && dayReportData.totals) || {};
-    var noComm = hasNoCommissionDisclosure(dayReportData);
-    var buckets = {};
-    Object.keys(totals).forEach(function (k) {
-      var v = totals[k];
-      if (!v || !v.bets) return;
-      var bets = Number(v.bets) || 0;
-      var placed = Number(v.placed != null ? v.placed : v.won) || 0;
-      var rawHitPct = bets > 0 ? (placed / bets) * 100 : 0;
-      var hitPct = Math.round(rawHitPct * 10) / 10;
-      var g = Number(v.profit_pct) || 0;
-      var c5 = betfairNetRoiPct(g, rawHitPct, 0.05, 0);
-      var c8 = betfairNetRoiPct(g, rawHitPct, 0.08, 0);
-      var c10 = betfairNetRoiPct(g, rawHitPct, 0.10, 0);
-      buckets[k] = {
-        bucket: k,
-        bets: bets,
-        placed: placed,
-        hitPct: hitPct,
-        grossProfit: v.profit,
-        grossRoiPct: g,
-        net5: c5 ? c5.netRoiPct : null,
-        net8: c8 ? c8.netRoiPct : null,
-        net10: c10 ? c10.netRoiPct : null,
-        drag8Pp: c8 ? c8.commissionDragPp : null,
-        drag10Pp: c10 ? c10.commissionDragPp : null
-      };
-    });
-    return {
-      noCommission: noComm,
-      note: sanitizeText(String((dayReportData && dayReportData.note) || "")),
-      buckets: buckets
-    };
-  }
-
-  /* Compute exact peak-to-trough Max Drawdown (units) & longest losing run from tile ledger */
-  function maxDrawdownFromTiles(tiles) {
-    if (!Array.isArray(tiles) || !tiles.length) {
-      return { maxDD: 0, curDD: 0, worstRun: 0, net: 0, n: 0 };
-    }
-    var eq = 0, peak = 0, maxDD = 0, curL = 0, worstRun = 0;
-    for (var i = 0; i < tiles.length; i++) {
-      var t = tiles[i] || {};
-      var m = /([+-]?\d+(?:\.\d+)?)/.exec(String(t.pl_text || ""));
-      var v = m ? parseFloat(m[1]) : (t.res === "W" ? 1 : -1);
-      eq += isFinite(v) ? v : 0;
-      if (eq > peak) peak = eq;
-      var dd = peak - eq;
-      if (dd > maxDD) maxDD = dd;
-      if (t.res === "L") {
-        curL++;
-        if (curL > worstRun) worstRun = curL;
-      } else {
-        curL = 0;
-      }
-    }
-    return {
-      maxDD: Math.round(maxDD * 100) / 100,
-      curDD: Math.round((peak - eq) * 100) / 100,
-      worstRun: worstRun,
-      net: Math.round(eq * 100) / 100,
-      n: tiles.length
-    };
-  }
-
-  /* Pure inline <1 KB SVG calibration & Wilson 95% CI performance gauge (CLS = 0) */
-  function gaugeSVG(opts) {
-    var p = Math.max(0, Math.min(100, Number(opts.p) || 0));
-    var lo = Math.max(0, Math.min(100, Number(opts.lo) || 0));
-    var hi = Math.max(0, Math.min(100, Number(opts.hi) || 0));
-    var n = Math.max(0, Number(opts.n) || 0);
-    var minN = Number(opts.minN) || 30;
-    var x = function (v) { return (8 + (v / 100) * 184).toFixed(1); };
-    var xLo = x(lo), xHi = x(hi), xP = x(p), wCI = Math.max(2, (hi - lo) * 1.84).toFixed(1);
-    var nFill = Math.min(184, (n / minN) * 184).toFixed(1);
-    var col = n < minN ? "#e9b949" : "#5ef29e";
-    var lbl = esc(opts.label || ("Strike " + p.toFixed(1) + "% (95% CI " + lo.toFixed(0) + "-" + hi.toFixed(0) + "%, N=" + n + ")"));
-    return '<svg class="te90-svg" viewBox="0 0 200 34" width="200" height="34" role="img" aria-label="' + lbl + '">' +
-      '<rect x="8" y="8" width="184" height="6" rx="3" fill="rgba(255,255,255,.14)"/>' +
-      '<rect x="' + xLo + '" y="7" width="' + wCI + '" height="8" rx="3" fill="' + col + '" fill-opacity=".35"/>' +
-      '<line x1="' + xLo + '" y1="5" x2="' + xLo + '" y2="17" stroke="' + col + '" stroke-width="1.5"/>' +
-      '<line x1="' + xHi + '" y1="5" x2="' + xHi + '" y2="17" stroke="' + col + '" stroke-width="1.5"/>' +
-      '<circle cx="' + xP + '" cy="11" r="4" fill="' + col + '"/>' +
-      '<rect x="8" y="24" width="184" height="4" rx="2" fill="rgba(255,255,255,.12)"/>' +
-      '<rect x="8" y="24" width="' + nFill + '" height="4" rx="2" fill="' + col + '"/>' +
-      '</svg>';
+    return /no\s+commission/i.test(String((obj && (obj.note || obj.how)) || ""));
   }
 
   function isValidCalendarDate(y, m, d) {
@@ -466,7 +113,7 @@
         stale: true,
         invalidDate: true,
         futureDate: false,
-        label: "invalid/missing date"
+        label: "no valid date"
       };
     }
     var futureDate = (tsMs - ref) > FUTURE_SKEW_MS;
@@ -525,9 +172,9 @@
     var stale = invalidDate || futureDate || innerMins > 1440;
     var wrapperMasked = !!(stale && wrapperMins != null && !wrapperFuture && wrapperMins <= 1440);
     var lbl = invalidDate
-      ? "invalid/missing data_to"
+      ? "no valid date"
       : futureDate
-        ? "future-dated feed (" + Math.abs(innerHours).toFixed(1) + "h ahead)"
+        ? "future-dated feed (" + Math.abs(innerHours).toFixed(1) + " hours ahead)"
         : (innerHours.toFixed(1) + "h old (" + fmtAge(innerMins) + ")");
     return {
       dataTo: innerRaw,
@@ -635,12 +282,6 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
-  function fmtPct(v) {
-    if (v == null || !isFinite(Number(v))) return "—";
-    var n = Number(v);
-    return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(2) + "%";
-  }
-
   function injectStyles() {
     if (D.getElementById("te90-styles")) return;
     var st = D.createElement("style");
@@ -649,7 +290,8 @@
       ".te90-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0;padding:12px 16px;border-radius:14px;background:#072c20;border:1px solid rgba(139,255,208,.22);color:#e7f7ee;font:500 13.5px/1.45 Inter,system-ui,sans-serif}" +
       ".te90-bar b{color:#fff}" +
       ".te90-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font:700 12px/1.2 Inter,sans-serif;letter-spacing:.03em;white-space:nowrap}" +
-      ".te90-pill.ok{background:#125c39;color:#8bffd0;border:1px solid rgba(139,255,208,.35)}" +
+      ".te90-pill.plain{background:#2b4a3e;color:#dce8e1;border:1px solid rgba(220,232,225,.4)}" +
+    ".te90-pill.ok{background:#125c39;color:#8bffd0;border:1px solid rgba(139,255,208,.35)}" +
       ".te90-pill.stale{background:#4a2f06;color:#fde68a;border:1px solid rgba(253,230,138,.45)}" +
       ".te90-early{display:inline-block;padding:2px 8px;border-radius:6px;background:rgba(233,185,73,.18);color:#fde68a;border:1px solid rgba(233,185,73,.48);font:700 11px/1.3 Inter,sans-serif;letter-spacing:.02em;white-space:nowrap}" +
       ".te90-ci{display:inline-block;font:600 12px/1.3 'JetBrains Mono',monospace;color:#a5f3cf;font-variant-numeric:tabular-nums}" +
@@ -663,18 +305,18 @@
       ".te90-metrics span{display:block;font:600 11px/1.2 Inter,sans-serif;color:#a5cbb8;text-transform:uppercase;letter-spacing:.04em}" +
       ".te90-metrics b{display:block;font:700 16px/1.2 Sora,Inter,sans-serif;color:#fff;font-variant-numeric:tabular-nums;margin-top:2px}" +
       ".te90-svg{width:100%;max-width:220px;height:34px;display:block}" +
-      ".te90-btn{appearance:none;background:#12885a;color:#fff;border:1px solid rgba(139,255,208,.45);border-radius:10px;padding:7px 12px;font:700 12.5px/1.2 Inter,sans-serif;cursor:pointer;min-height:36px}" +
-      ".te90-btn:hover{background:#16a06a}" +
-      ".te90-btn.ghost{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.26);color:#fff}" +
-      ".te90-star{appearance:none;background:rgba(255,255,255,.08);border:1px solid rgba(139,255,208,.35);color:#e7f7ee;border-radius:8px;padding:4px 9px;font:700 12px/1.2 Inter,sans-serif;cursor:pointer;min-height:30px;white-space:nowrap}" +
-      ".te90-star.on{background:#12885a;border-color:#8bffd0;color:#fff}" +
+      ".te90-btn{appearance:none;background:#0e6a46;color:#fff;border:1px solid rgba(139,255,208,.48);border-radius:10px;padding:8px 14px;font:700 13px/1.2 Inter,sans-serif;cursor:pointer;min-height:44px;min-width:44px}" +
+      ".te90-btn:hover{background:#127d53}" +
+      ".te90-btn.ghost{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.32);color:#fff}" +
+      ".te90-star{appearance:none;background:rgba(255,255,255,.1);border:1px solid rgba(139,255,208,.4);color:#e7f7ee;border-radius:10px;padding:8px 12px;font:700 13px/1.2 Inter,sans-serif;cursor:pointer;min-height:44px;min-width:44px;white-space:nowrap}" +
+      ".te90-star.on{background:#0e6a46;border-color:#8bffd0;color:#fff}" +
       ".te90-tblwrap{width:100%;overflow-x:auto}" +
-      ".te90-tbl{width:100%;border-collapse:collapse;font:500 12.5px/1.35 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}" +
-      ".te90-tbl th,.te90-tbl td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left}" +
-      ".te90-tbl th{color:#a5cbb8;font-size:11px;text-transform:uppercase;letter-spacing:.03em}" +
+      ".te90-tbl{width:100%;border-collapse:collapse;font:500 13px/1.35 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}" +
+      ".te90-tbl th,.te90-tbl td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left}" +
+      ".te90-tbl th{color:#b6d9c7;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em}" +
       ".te90-tbl td.num,.te90-tbl th.num{text-align:right;white-space:nowrap}" +
       ".te90-pos{color:#8bffd0;font-weight:700}" +
-      ".te90-neg{color:#f5c2c0;font-weight:700}" +
+      ".te90-neg{color:#ffb4aa;font-weight:700}" +
       ".te90-bblist{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:220px;overflow-y:auto}" +
       ".te90-bblist li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(5,35,26,.55);font-size:13px}" +
       ".te90-bblist li.match{border:1px solid #5ef29e}" +
@@ -706,127 +348,64 @@
     var pills = [];
     if (rFresh) {
       var racePrefix = rFresh.invalidDate
-        ? "STALE race feed: "
+        ? "Race feed out of date: "
         : rFresh.futureDate
-          ? "STALE race feed: "
+          ? "Race feed out of date: "
           : rFresh.stale
-            ? "Stale odds (&gt;20m): "
+            ? "Race prices more than 20 minutes old: "
             : "Race feed: ";
       pills.push('<span class="te90-pill ' + (rFresh.stale ? "stale" : "ok") + '">' +
         racePrefix + esc(rFresh.label) + "</span>");
     }
     if (appFresh && appFresh.stale) {
-      var maskNote = appFresh.wrapperMasked ? " &mdash; wrapper built_at masked" : "";
+      var maskNote = appFresh.wrapperMasked ? " (rebuilt more recently)" : "";
       var ageTxt = (appFresh.invalidDate || appFresh.innerHours == null)
-        ? "invalid/missing date"
+        ? "missing date"
         : appFresh.futureDate
           ? ("future-dated (" + Math.abs(appFresh.innerHours).toFixed(1) + "h ahead)")
-          : (appFresh.innerHours.toFixed(1) + "h old");
-      pills.push('<span class="te90-pill stale">STALE app_data (data_to ' + esc(appFresh.dataTo || "missing") + ": " + esc(ageTxt) + maskNote + ")</span>");
+          : (appFresh.innerHours >= 48 ? Math.round(appFresh.innerHours / 24) + " days old" : appFresh.innerHours.toFixed(1) + "h old");
+      pills.push('<span class="te90-pill stale">Older racing results stop at ' + esc(W.TEStats.dayLabel(appFresh.dataTo, true) || "no date") + " (" + esc(ageTxt) + maskNote + ")</span>");
     } else if (appFresh && !appFresh.invalidDate && !appFresh.futureDate && appFresh.dataTo) {
-      pills.push('<span class="te90-pill ok">app_data to ' + esc(appFresh.dataTo) + "</span>");
+      pills.push('<span class="te90-pill ok">Older racing results to ' + esc(W.TEStats.dayLabel(appFresh.dataTo, true)) + "</span>");
     }
     if (staleSec.length) {
-      pills.push('<span class="te90-pill stale">Stale lab feed: ' + esc(staleSec.join(", ")) + "</span>");
+      pills.push('<span class="te90-pill stale">Out of date: ' + esc(staleSec.join(", ")) + "</span>");
     }
     if (missingSec.length) {
-      pills.push('<span class="te90-pill stale">Missing lab feed: ' + esc(missingSec.join(", ")) + "</span>");
+      pills.push('<span class="te90-pill stale">Could not load: ' + esc(missingSec.join(", ")) + "</span>");
     } else if (!staleSec.length && loadedLabCount === secFeeds.length) {
-      pills.push('<span class="te90-pill ok">Lab feeds &lt;24h</span>');
+      pills.push('<span class="te90-pill ok">Daily feeds updated within a day</span>');
     }
-    pills.push('<span class="te90-pill ok">Math Guard: N&lt;30 z-scores suppressed</span>');
+    pills.push('<span class="te90-pill plain">Under 30 results: “not enough data”</span>');
     return '<div class="te90-bar" id="te90Bar" role="status">' + pills.join("") +
       '<span style="margin-left:auto;color:#cfe6da;font-size:12.5px">Paper testing only &middot; 18+</span></div>';
   }
 
-  function buildGaugeCard() {
-    var pt = DATA.leads && DATA.leads.positive_trials;
-    var tests = (pt && Array.isArray(pt.positive_tests)) ? pt.positive_tests : [];
-    var bt = pt && pt.best_test;
-    if (bt && Number(bt.bets) < 50) {
-      var eligible = tests.find(function (x) { return x && Number(x.bets) >= 50; });
-      if (eligible) bt = eligible;
-    }
-    if (!bt) return "";
-    var ci = wilsonCI(bt.won_clean, bt.bets);
-    var dd = maxDrawdownFromTiles(bt.tiles);
-    var z = safeLuckZ(bt.luck_z, bt.bets);
-    var early = earlyBadgeHtml(bt.bets);
-    var promoGate = Number(bt.bets) < 50
-      ? '<span class="te90-early">Tracking only (N&lt;50 — not promoted)</span>'
-      : '<span class="te90-pill ok">N=' + bt.bets + ' settled</span>';
-    return '<div class="te90-card">' +
-      '<h3><span>Lead Paper Strategy Calibration &amp; Risk</span>' + (early || promoGate) + '</h3>' +
-      '<p><b>' + esc(sanitizeText(bt.name)) + '</b> &middot; ' + esc(sanitizeText(bt.rule_short)) + '</p>' +
-      gaugeSVG({ p: ci.p, lo: ci.lo, hi: ci.hi, n: bt.bets, minN: 30, label: "Wilson 95% CI " + ci.lo.toFixed(1) + "% to " + ci.hi.toFixed(1) + "%" }) +
-      '<div class="te90-metrics">' +
-      '<div><span>Wilson 95% CI</span><b>' + ci.lo.toFixed(1) + '&ndash;' + ci.hi.toFixed(1) + '%</b></div>' +
-      '<div><span>Max Drawdown</span><b>&minus;' + dd.maxDD.toFixed(2) + 'u</b></div>' +
-      '<div><span>Honest Sample</span><b>N=' + bt.bets + (z != null ? ' &middot; z ' + z.toFixed(2) : ' &middot; early') + '</b></div>' +
-      '</div>' +
-      '<p>Worst losing run in recent ' + dd.n + ' tiles: <b>' + dd.worstRun + '</b> in a row. Point strike rate: <b>' + ci.p.toFixed(1) + '%</b> (' + bt.won_clean + '/' + bt.bets + '). Not proven until z &ge; 3.50 after multiple-testing guard.</p>' +
-      '</div>';
-  }
-
+  /* What-if: what a commission rate would do to records the feeds score with none. Rates come from the feeds. */
   function buildCommissionCard() {
-    var lg = DATA.league ? analyzeLeagueCommission(DATA.league) : null;
-    var dr = DATA.dayReport ? analyzeDayReportCommission(DATA.dayReport) : null;
-    if ((!lg || !lg.noCommission) && (!dr || !dr.noCommission)) return "";
-    var ratePct = Math.round(COMM_RATE * 100);
-    var rateBtns = [
-      [0.05, "5% Base/Sports"],
-      [0.08, "8% Racing (QLD/SA)"],
-      [0.10, "10% Racing (NSW/VIC)"]
-    ].map(function (r) {
-      var active = Math.abs(COMM_RATE - r[0]) < 0.001;
-      return '<button type="button" class="te90-btn' + (active ? "" : " ghost") + '" data-te90-comm="' + r[0] + '" aria-pressed="' + active + '">' + esc(r[1]) + "</button>";
+    var T = W.TEStats, lg = hasNoCommissionDisclosure(DATA.league) ? DATA.league : null, dr = hasNoCommissionDisclosure(DATA.dayReport) ? DATA.dayReport : null;
+    var rates = T.statedRates(DATA.sports && DATA.sports.sports);
+    if ((!lg && !dr) || !rates.length) return "";
+    var rate = rates.indexOf(COMM_RATE) >= 0 ? COMM_RATE : rates[0], word = T.estimate(100 * rate);
+    var btns = rates.map(function (r) {
+      return '<button type="button" class="te90-btn' + (r === rate ? "" : " ghost") + '" data-te90-comm="' + r + '" aria-pressed="' + (r === rate) + '">' + T.estimate(100 * r) + "</button>";
     }).join("");
-
-    var lgSummary = "";
-    var lgTable = "";
-    if (lg && lg.noCommission && lg.positiveGrossCount > 0) {
-      var flAtSel = ratePct === 5 ? lg.flippedCounts["5"] : ratePct === 10 ? lg.flippedCounts["10"] : lg.flippedCounts["8"];
-      lgSummary =
-        '<div class="te90-metrics">' +
-        '<div><span>Gross Positive Styles</span><b>' + lg.positiveGrossCount + ' / ' + lg.totalRanked + '</b></div>' +
-        '<div><span>Flip Negative @ ' + ratePct + '%</span><b>' + flAtSel + ' / ' + lg.positiveGrossCount + '</b></div>' +
-        '<div><span>Survive @ 8%&ndash;10%</span><b>' + lg.survivingAt8 + ' / ' + lg.positiveGrossCount + '</b></div>' +
-        '</div>' +
-        '<p><b>Commission-drag reality:</b> Upstream <code>league.json</code> is scored with <em>&ldquo;no commission&rdquo;</em>. Applying exact Betfair AU racing commission flips <b>' + lg.flippedCounts["8"] + '/' + lg.positiveGrossCount + '</b> positive gross strategies negative at <b>8%</b> and <b>' + lg.flippedCounts["10"] + '/' + lg.positiveGrossCount + '</b> negative at <b>10%</b> (<b>' + lg.flippedCounts["5"] + '/' + lg.positiveGrossCount + '</b> at 5%).</p>';
-
-      var shownRows = lg.rows.slice(0, 7);
-      lgTable = '<div class="te90-tblwrap"><table class="te90-tbl"><thead><tr>' +
-        '<th>Ranked Style (N&ge;50, &ldquo;no commission&rdquo; upstream)</th>' +
-        '<th class="num">Hit %</th><th class="num">Gross (0%)</th>' +
-        '<th class="num">Net @ 5%</th><th class="num">Net @ 8%</th><th class="num">Net @ 10%</th>' +
-        '</tr></thead><tbody>' +
-        shownRows.map(function (r) {
-          return '<tr><td>' + esc(r.style) + ' <small style="color:#a5cbb8">(N=' + r.bets + ')</small></td>' +
-            '<td class="num">' + r.hitPct.toFixed(1) + '%</td>' +
-            '<td class="num te90-pos">' + esc(fmtPct(r.grossRoiPct)) + '</td>' +
-            '<td class="num ' + (r.net5 >= 0 ? "te90-pos" : "te90-neg") + '">' + esc(fmtPct(r.net5)) + '</td>' +
-            '<td class="num ' + (r.net8 >= 0 ? "te90-pos" : "te90-neg") + '">' + esc(fmtPct(r.net8)) + '</td>' +
-            '<td class="num ' + (r.net10 >= 0 ? "te90-pos" : "te90-neg") + '">' + esc(fmtPct(r.net10)) + '</td></tr>';
-        }).join("") +
-        '</tbody></table></div>';
-    }
-
-    var drNote = "";
-    if (dr && dr.noCommission && (dr.buckets.stars || dr.buckets.all)) {
-      var parts = ["stars", "all"].filter(function (k) { return !!dr.buckets[k]; }).map(function (k) {
-        var b = dr.buckets[k];
-        var selNet = ratePct === 5 ? b.net5 : ratePct === 10 ? b.net10 : b.net8;
-        return '<b>' + esc(k) + '</b> (' + b.bets + ' bets, ' + b.hitPct.toFixed(1) + '% hit): gross ' + fmtPct(b.grossRoiPct) + ' &rarr; net @ ' + ratePct + '% <b>' + fmtPct(selNet) + '</b> (8%: ' + fmtPct(b.net8) + ', 10%: ' + fmtPct(b.net10) + ')';
-      });
-      drNote = '<p><b>Today&rsquo;s <code>day_report.json</code> (&ldquo;no commission&rdquo;):</b> ' + parts.join(" &middot; ") + '.</p>';
-    }
-
-    return '<div class="te90-card wide" id="te90CommCard">' +
-      '<h3><span>Betfair AU Commission-Drag Estimator (5% / 8% / 10%)</span><span class="te90-pill stale">Upstream feed states &ldquo;no commission&rdquo;</span></h3>' +
-      '<div class="te90-bbrow" role="group" aria-label="Betfair AU commission rate">' + rateBtns + '</div>' +
-      lgSummary + lgTable + drNote +
-      '<p style="font-size:12px;color:#a5cbb8">Formula: R<sub>net</sub>(c) = (1 &minus; c)&middot;R<sub>gross</sub> &minus; c&middot;(1 &minus; hit rate) on winning profit only. Paper research math only (18+).</p>' +
-      '</div>';
+    var rows = [];
+    if (dr) [["stars", "Today: combined-rule picks"], ["all", "Today: every pick"]].forEach(function (k) {
+      var b = dr.totals && dr.totals[k[0]]; if (b && b.bets) rows.push({ name: k[1], n: b.bets, hit: 100 * b.placed / b.bets, roi: b.profit_pct });
+    });
+    var styles = lg ? (lg.styles || []).filter(function (s) { return s && T.enough(s.bets); }).sort(function (a, b) { return b.bets - a.bets || String(a.style).localeCompare(String(b.style)); }) : [];
+    var ahead = function (c) { return styles.filter(function (s) { return T.figure("return", c == null ? s.profit_pct : T.afterCommission(s.profit_pct, s.hit_pct, c), s.bets).cls === "up"; }).length; };
+    styles.slice(0, 7).forEach(function (s) { rows.push({ name: sanitizeText(String(s.style || "")), n: s.bets, hit: s.hit_pct, roi: s.profit_pct }); });
+    return '<div class="te90-card wide" id="te90CommCard"><h3><span>What commission would do</span></h3>' +
+      '<p>Betfair takes a cut of each winning bet. These records are scored with no commission, so this shows them with it taken out. Pick a rate (these are the rates our feeds mention):</p>' +
+      '<div class="te90-bbrow" role="group" aria-label="Commission rate">' + btns + '</div>' +
+      (styles.length ? '<p>Of ' + styles.length + ' picking styles with 30 or more bets, <b>' + ahead(null) + '</b> are ahead before commission and <b>' + ahead(rate) + '</b> are still ahead after ' + word + '.</p>' : "") +
+      '<div class="te90-tblwrap"><table class="te90-tbl"><thead><tr><th>Record, most bets first</th><th class="num">Bets</th><th class="num">Win or place rate</th><th class="num">No commission</th><th class="num">After ' + word + '</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr><td>' + esc(r.name) + '</td><td class="num">' + Number(r.n).toLocaleString("en-AU") + '</td><td class="num">' + T.show("rate", r.hit, r.n, 1, true) + '</td><td class="num">' + T.show("return", r.roi, r.n, 1, true) + '</td><td class="num">' + T.show("return", T.afterCommission(r.roi, r.hit, rate), r.n, 1, true) + '</td></tr>';
+      }).join("") + '</tbody></table></div>' +
+      '<p style="font-size:12px;color:#a5cbb8">A sum, not a result: it takes the rate off the winning side of each record.</p></div>';
   }
 
   function todayRunnerNames() {
@@ -864,43 +443,39 @@
           return '<li class="' + (hit ? "match" : "") + '"><div><b>' + esc(nm) + '</b><small>' + esc(it.type) + " &middot; " + esc(sanitizeText(it.detail || "")) + (hit ? " &middot; Running today (" + esc(hit) + ")" : "") + '</small></div>' +
             '<button type="button" class="te90-btn ghost" data-te90-rm="' + esc(k) + '">Remove</button></li>';
         }).join("") + "</ul>"
-      : '<p>Tap any runner or strategy star to keep a personal paper watchlist — saved on this device only (read-only over published data, never leaves this device).</p>';
+      : '<p>Tap any runner below to add it to your local paper watchlist — saved on this device only, never leaves this device.</p>';
 
     return '<div class="te90-card" id="te90Blackbook">' +
-      '<h3><span>Paper Blackbook (' + keys.length + ') <small style="font:600 11.5px Inter,sans-serif;color:#a5cbb8">Saved on this device</small></span>' +
+      '<h3><span>Paper Blackbook (' + keys.length + ') <small style="font:600 12px Inter,sans-serif;color:#b6d9c7">Log paper test (no real money)</small></span>' +
       '<span class="te90-bbrow">' +
       '<button type="button" class="te90-btn ghost" data-te90-bbtog="1">' + (OPEN_BB ? "Hide list" : "Show list") + '</button>' +
       (keys.length ? '<button type="button" class="te90-btn" data-te90-csv="1">Export CSV</button>' : "") +
       '</span></h3>' +
-      (quickBtns ? '<div class="te90-bbrow"><span style="font-size:12px;color:#a5cbb8">Quick-star today:</span>' + quickBtns + '</div>' : "") +
-      (OPEN_BB || !keys.length ? listHtml : '<p>' + keys.length + ' saved on this device. Tap "Show list" or "Export CSV" anytime.</p>') +
+      (quickBtns ? '<div class="te90-bbrow"><span style="font-size:12.5px;color:#b6d9c7">Quick add:</span>' + quickBtns + '</div>' : "") +
+      (OPEN_BB || !keys.length ? listHtml : '<p>' + keys.length + ' paper tests saved on this device. Tap "Show list" or "Export CSV" anytime.</p>') +
       '</div>';
   }
 
   function renderDeck() {
     injectStyles();
-    var host = D.querySelector(".np") || D.querySelector("#tePositiveTrials") || D.getElementById("page") || D.body;
-    if (!host) return;
-    var wrap = D.getElementById("te90DeckWrap");
+    var host = D.querySelector(".np");
+    var existing = D.getElementById("te90DeckWrap");
+    if (!host) {
+      if (existing) existing.remove();
+      return;
+    }
+    var wrap = existing;
     if (!wrap) {
       wrap = D.createElement("section");
       wrap.id = "te90DeckWrap";
-      wrap.setAttribute("aria-label", "Paper-testing calibration gauge, commission estimator and local blackbook");
+      wrap.setAttribute("aria-label", "Data age, commission what-if and paper watchlist");
     }
-    var targetParent = (host.classList && host.classList.contains("np")) ? host : (host.parentNode || D.body);
-    if (host.classList && host.classList.contains("np")) {
-      if (wrap.parentNode !== host) host.appendChild(wrap);
-    } else if (host === D.body) {
-      if (wrap.parentNode !== D.body) D.body.appendChild(wrap);
-    } else if (wrap.parentNode !== targetParent) {
-      targetParent.insertBefore(wrap, host);
-    }
-    var html = buildStaleBar() + '<div class="te90-deck">' + buildGaugeCard() + buildBlackbookCard() + buildCommissionCard() + '</div>';
+    if (wrap.parentNode !== host) host.appendChild(wrap);
+    var html = buildStaleBar() + '<div class="te90-deck">' + buildBlackbookCard() + buildCommissionCard() + '</div>';
     if (wrap.dataset.h !== html) {
       wrap.dataset.h = html;
       wrap.innerHTML = html;
     }
-    sanitizeDOM(D.body);
   }
 
   function syncStarButtons() {
@@ -913,7 +488,7 @@
   }
 
   function get(u) {
-    return fetch(u + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" })
+    return fetch(u, { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { return j ? sanitizeData(j) : null; })
       .catch(function () { return null; });
@@ -986,17 +561,7 @@
     }
   });
 
-  /* Install runtime display sanitizer immediately so all subsequent JSON fetches & APP_DATA are clean */
-  installFetchSanitizer();
-  if (W.APP_DATA) sanitizeInPlace(W.APP_DATA);
-
   W.TE90 = {
-    wilsonCI: wilsonCI,
-    safeLuckZ: safeLuckZ,
-    isEarlySample: isEarlySample,
-    earlyBadgeHtml: earlyBadgeHtml,
-    maxDrawdownFromTiles: maxDrawdownFromTiles,
-    gaugeSVG: gaugeSVG,
     parseTs: parseTs,
     ageMinutes: ageMinutes,
     fmtAge: fmtAge,
@@ -1004,15 +569,11 @@
     buildStaleBar: buildStaleBar,
     betfairNetRoiPct: betfairNetRoiPct,
     hasNoCommissionDisclosure: hasNoCommissionDisclosure,
-    analyzeLeagueCommission: analyzeLeagueCommission,
-    analyzeDayReportCommission: analyzeDayReportCommission,
     checkAppDataFreshness: checkAppDataFreshness,
     containsLegacyName: containsLegacyName,
     sanitizeText: sanitizeText,
     sanitizeData: sanitizeData,
     sanitizeInPlace: sanitizeInPlace,
-    sanitizeDOM: sanitizeDOM,
-    installFetchSanitizer: installFetchSanitizer,
     toggleStar: toggleStar,
     isStarred: function (k) { return !!STARRED[k]; }
   };
@@ -1020,12 +581,11 @@
   if (typeof MutationObserver !== "undefined") {
     var mo = new MutationObserver(function () {
       if (D.querySelector(".np") && !D.getElementById("te90DeckWrap")) renderDeck();
-      sanitizeDOM(D.body);
     });
-    mo.observe(D.documentElement, { childList: true, subtree: true });
+    mo.observe(D.getElementById("page") || D.documentElement, { childList: true, subtree: true });
   }
 
-  if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", function () { sanitizeDOM(D.body); loadAll(); });
-  else { sanitizeDOM(D.body); loadAll(); }
+  if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", loadAll);
+  else loadAll();
   setInterval(loadAll, 5 * 60 * 1000);
 })();

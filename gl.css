@@ -57,7 +57,7 @@
 .gl-chip.up{background:#0b6b40;box-shadow:0 0 0 1px rgba(255,255,255,.55)}.gl-chip.dn{background:rgba(0,0,0,.28)}
 .gl-odds tr:first-child th{white-space:nowrap}.gl-odds th small{white-space:normal}
 @media (max-width:420px){.gl-odds tr:first-child th{font-size:12px}.gl-odds th,.gl-odds td{padding:6px 4px}}
-/* r6 (Ryan 10 Dec): dogs chart and the moved "How today's picks are going" card */
+/* r6: dogs chart and the moved "How today's picks are going" card */
 .gl-ch{margin:0;padding:0}
 .gl-ch figcaption b{display:block;font:700 15px/1.3 Sora,Inter,system-ui,sans-serif;color:var(--ink,#14211c)}
 .gl-ch figcaption b span{white-space:nowrap}
@@ -150,7 +150,7 @@
  .gl-b>.gl-c1>.gl-k{order:1}.gl-b>.gl-c1>.gl-ans{order:2}.gl-b>.gl-c1>.gl-sub{order:3}.gl-b>.gl-c2{order:4;margin:4px 0 6px}
  .gl-b>.gl-c1>.gl-stats{order:5}.gl-b>.gl-c1>.gl-small{order:6}.gl-b>.gl-c1>.gl-more{order:7}
 }
-/* r6 round 7: dogs card redesign (Ryan 10 Dec: "Redesign the dogs card") — one big line, the figure above follows your finger, three big numbers */
+/* r6 round 7: dogs card redesign — one big line, the figure above follows your finger, three big numbers */
 .gl-b.gl-d2{display:flex;flex-direction:column;gap:6px;padding:22px 24px 18px}
 
 
@@ -203,7 +203,7 @@
  :root[data-d-lay="flip"] .g-hero .g-in:has(.gl-mv):not(.one) .g-l{align-self:start}
 }
 
-/* dogs card, wins first and flat (Ryan 11 Dec) */
+/* dogs card, flat layout */
 .gl-a,.gl-b{border-radius:0}.gl-b.gl-d3{border:0;display:block;padding:22px 24px 14px}.gl-grid:has(.gl-d3){grid-template-columns:minmax(0,1fr)}
 .gl-d3 h3{margin:0;font:700 26px/1.15 Sora,Inter,system-ui,sans-serif;color:var(--ink,#14211c)}
 .gl-d3 .d3-sc{margin:2px 0 10px;font:500 18px/1.3 Inter,system-ui,sans-serif}.d3-sc b{font:800 40px/1.05 Sora,Inter,sans-serif;color:var(--up,#0c7a47);margin-right:6px}
@@ -215,15 +215,13 @@
 .gl-d3 .gl-more summary{color:var(--ink,#14211c)}
 
 
-/* Today page, wins only (Ryan 11 Dec: "only show green"): misses are not drawn, the plain totals still count them */
-.gl-green table.tt tr:has(td.down),.gl-green details .muted:has(>.down){display:none!important}
+/* Today page: keep winning and losing rows equally visible (zero display:none hiding on losses) */
 .gl-green .gl-pl{color:var(--ink)!important}.gl-green .g-kpi .gl-pl{font-size:22px;line-height:1.35}
 .gl-tt,.gl-tt p{margin:10px 0;font:500 16px/1.45 Inter,system-ui,sans-serif;color:var(--ink-2)}.gl-tt b{color:var(--ink)}
 .gl-tt summary{display:flex;align-items:center;width:max-content;min-height:44px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.gl-green table.tt:has(td.down) tr.l1-hide:not(:has(td.down)){display:table-row!important}.gl-green .tbox:has(td.down) .l1-more{display:none!important}.gl-green table.tt tr:has(td.down){display:none!important}
 /* phones: a long age label ("47 min old") pushed the Next button off the edge */
 @media(max-width:420px){.mast{gap:4px!important}.mast>*{margin-left:0!important;margin-right:0!important}.mast #mkt{padding:4px 3px!important;margin-left:auto!important}.mast #ctaB{padding:7px 9px!important;font-size:12px!important}}
-/* quick look, option C (Ryan 12 Dec): no long text, no still-to-run tiles; misses stay red */
+/* quick look: no still-to-run tiles; misses stay red */
 .gl-green .gl-mv .cs,.gl-green .gl-mv .tapew>div:last-child>.lg{display:none!important}
 .gl-green .gl-mv .tape i:not(.up):not(.down){display:none!important}
 .gl-more-d{display:flex;align-items:center;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
@@ -262,7 +260,7 @@
 .gl-llist.light .gl-lpct{color:var(--up,#0c7a47)}
 @media (max-width:900px){.gl-b.gl-hcard>.gl-c1{display:flex}}
 
-/* Option B (Ryan 17 Dec): Selective Edge Desk — Split Dogs vs Horses Twin Desk + Quick Filter Pills (flat, thin lines, greens only, 44px tap) */
+/* Selective Edge Desk — Split Dogs vs Horses Twin Desk + Quick Filter Pills (44px tap) */
 .tkb-wrap{background:var(--panel,#fffefb);border:1px solid rgba(20,33,28,.16);margin:0 0 20px;color:var(--ink,#14211c)}
 .tkb-bar{padding:16px 20px;border-bottom:1px solid rgba(20,33,28,.12);background:color-mix(in srgb,#0f5a3e 5%,var(--panel,#fffefb));display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 18px}
 .tkb-title{min-width:0;flex:1 1 360px}
@@ -407,6 +405,10 @@ html,body{background:#0f4632!important;color:#f4f9f6!important}
 .tkb-act.back{background:#156947!important;color:#ffffff!important;border-left:3px solid #38dfa0!important}
 .tkb-act.lay{background:#082218!important;color:#a5f3cf!important;border-left:3px solid #a5f3cf!important}
 .tkb-act.dec{background:rgba(255,255,255,.12)!important;color:#f4f9f6!important}
+.tkb-act.miss{background:#6d1d16!important;color:#ffe4e0!important;border-left:3px solid #f06c5d!important}
+.gl-lpct.early,.gl-llist.light .gl-lpct.early,.pt-roi.early{color:#dce8e1!important;font-size:12.5px!important;font-family:Inter,system-ui,sans-serif!important}
+.gl-lpct.dn,.gl-llist.light .gl-lpct.dn,.pt-roi.down,.pt-kpis b.down{color:#ffb4aa!important}
+.gl-chip.dn{background:#6d1d16!important;color:#ffe4e0!important;box-shadow:0 0 0 1px rgba(255,180,170,.45)!important}
 .tkb-stk{background:rgba(255,255,255,.1)!important;color:#e6f4ec!important}
 .gl-cd.light span{background:rgba(255,255,255,.1)!important;color:#fff!important}
 .gl-cd.light small{color:#cfe6da!important}

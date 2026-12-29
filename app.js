@@ -1,17 +1,15 @@
 /* Track Edge phone app. Reads the same published files as the website and works out no pick, price or result of its own.
-   Tabs: Now, Today, Working, Alerts. Alerts are sent by the phone app itself through TrackEdgeApp.setAlerts.
-   Wave 6 Quant Hardening: Betfair AU 5%/8%/10% commission-drag estimator, wrapper-masked app_data.json
-   data_to staleness guard, and defensive runtime display sanitizer (paper testing only, 18+). */
+   Every result comes from TEStats (the one formatter). Alerts are sent by the phone app through TrackEdgeApp.setAlerts. */
 (function () {
   "use strict";
-  var d = document, view = d.getElementById("view"), data = {}, tab = "now", kind = "racing", commRate = 0.08, loaded = false, failed = false, drawn = "";
+  var d = document, view = d.getElementById("view"), data = {}, tab = "now", kind = "racing", commRate = null, loaded = false, failed = false, drawn = "";
   var LIVE = /github\.io$/.test(location.hostname) ? "https://raw.githubusercontent.com/Zeus4127/racing-app/live/races_today.json" : "";
   var KEYS = [   /* name, label, what it sends, on to start */
     ["morning", "Morning summary", "7 am: today’s picks and how yesterday went.", true],
-    ["next", "Race picks", "Up to 5 a day, about 20 minutes before the jump. Still being tested: most don’t count or miss.", false],
+    ["next", "Race picks", "Up to 5 a day before jump time. Paper testing only — most miss or are not scored.", false],
     ["results", "Tonight’s results", "One message after the last race: won, placed and missed.", true],
     ["trouble", "Something’s wrong", "Once if the updates stop, and once when they are back.", true],
-    ["proven", "A test is proven", "Only when it happens. None has yet.", true],
+    ["proven", "A test is proven", "Only when it happens.", true],
     ["every", "Every pick", "All of them. Some days that is more than 70.", false]
   ];
 
@@ -102,45 +100,6 @@
   function hasNoCommission(obj) {
     return /no\s+commission/i.test(String((obj && (obj.note || obj.how)) || ""));
   }
-  function analyzeLeagueCommission(lg) {
-    var styles = (lg && Array.isArray(lg.styles)) ? lg.styles : [];
-    var pos = styles.filter(function (s) { return s && s.ranked && Number(s.profit_pct) > 0; });
-    var fl = { "5": 0, "8": 0, "10": 0 };
-    var rows = pos.map(function (s) {
-      var g = Number(s.profit_pct) || 0, h = Number(s.hit_pct) || 0;
-      var c5 = betfairNetRoiPct(g, h, 0.05), c8 = betfairNetRoiPct(g, h, 0.08), c10 = betfairNetRoiPct(g, h, 0.10);
-      if (c5 && c5.flippedNegative) fl["5"]++;
-      if (c8 && c8.flippedNegative) fl["8"]++;
-      if (c10 && c10.flippedNegative) fl["10"]++;
-      return {
-        style: sanitizeText(String(s.style || "")),
-        bets: Number(s.bets) || 0,
-        hitPct: h,
-        grossRoiPct: g,
-        net5: c5 ? c5.netRoiPct : null,
-        net8: c8 ? c8.netRoiPct : null,
-        net10: c10 ? c10.netRoiPct : null
-      };
-    });
-    return { noCommission: hasNoCommission(lg), positiveGrossCount: rows.length, flippedCounts: fl, rows: rows };
-  }
-  function analyzeDayReportCommission(dr) {
-    var totals = (dr && dr.totals) || {}, buckets = {};
-    Object.keys(totals).forEach(function (k) {
-      var v = totals[k]; if (!v || !v.bets) return;
-      var bets = Number(v.bets) || 0, placed = Number(v.placed != null ? v.placed : v.won) || 0;
-      var rawH = bets > 0 ? (placed / bets) * 100 : 0, h = Math.round(rawH * 10) / 10, g = Number(v.profit_pct) || 0;
-      var r5 = betfairNetRoiPct(g, rawH, 0.05), r8 = betfairNetRoiPct(g, rawH, 0.08), r10 = betfairNetRoiPct(g, rawH, 0.10);
-      buckets[k] = {
-        bets: bets, placed: placed, hitPct: h, grossRoiPct: g,
-        net5: r5 ? r5.netRoiPct : null,
-        net8: r8 ? r8.netRoiPct : null,
-        net10: r10 ? r10.netRoiPct : null
-      };
-    });
-    return { noCommission: hasNoCommission(dr), buckets: buckets };
-  }
-
   function isValidCalendarDate(y, m, d) {
     if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return false;
     if (m < 1 || m > 12 || d < 1 || d > 31) return false;
@@ -205,10 +164,13 @@
   function now() { return Date.now() / 1000; }
   function time(s) { return new Date(s * 1000).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", timeZone: "Australia/Sydney" }); }
   function day(iso) { var x = new Date(iso); return isNaN(x) ? "" : x.toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Sydney" }); }
-  function pct(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1) + "%"; }
+  function TS() { return window.TEStats; }
+  function tone(r) { return r.cls === "up" ? "w" : r.cls === "down" ? "m" : ""; }
   function left(s) { var n = Math.floor(s - now()); if (n <= 0) return "Now"; var h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, x = n % 60; return h ? h + "h " + m + "m" : m + ":" + (x < 10 ? "0" : "") + x; }
+  function fmtRet(roi, n, opts) { return TS().formatReturn(roi, n, opts); }
   function get(u) {
-    return fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "t=" + Math.floor(Date.now() / 60000), { cache: "no-store" })
+    var url = u === LIVE ? (u + (u.indexOf("?") < 0 ? "?" : "&") + "t=" + Math.floor(Date.now() / 60000)) : u;
+    return fetch(url, { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { return j ? sanitizeData(j) : null; })
       .catch(function () { return null; });
@@ -251,64 +213,48 @@
     if (code === "dogs") return (data.dogs && data.dogs.races || []).map(function (r) { return { name: r.dog, where: r.venue + " race " + r.race, start: Date.parse(r.start) / 1000, done: /^(WON|PLACED|missed)$/.test(r.result || ""), off: r.result === "not scored", won: r.result === "WON", hit: r.result === "WON" || r.result === "PLACED" }; });
     return races().filter(function (r) { return r.code === "horses" && r.picks && r.picks.length; }).map(function (r) { var p = r.picks[0]; return { name: p.name, where: r.track + " race " + r.race, start: r.start, done: !!r.result && p.placed != null, off: !!r.result && p.placed == null, won: !!p.won, hit: !!p.placed }; });
   }
-  function count(code) { var a = picks(code), x = a.filter(function (p) { return p.done; }), h = x.filter(function (p) { return p.hit; }).length, w = x.filter(function (p) { return p.won; }).length; return { all: a.length, run: x.length, hit: h, won: w, pl: h - w, miss: x.length - h, togo: a.filter(function (p) { return !p.done && !p.off; }).length, pct: x.length ? Math.round(100 * h / x.length) : null }; }
+  function count(code) { var a = picks(code), x = a.filter(function (p) { return p.done; }), h = x.filter(function (p) { return p.hit; }).length, w = x.filter(function (p) { return p.won; }).length; return { all: a.length, run: x.length, hit: h, won: w, pl: h - w, miss: x.length - h, togo: a.filter(function (p) { return !p.done && !p.off; }).length }; }
   function latest(n) { return picks("dogs").concat(picks("horses")).filter(function (p) { return p.done; }).sort(function (a, b) { return b.start - a.start; }).slice(0, n); }
   function resRow(p) { return '<div class="r x"><div><b>' + esc(p.name) + "</b><small>" + esc(p.where) + ", " + time(p.start) + '</small></div><em class="' + (p.won ? "w" : p.hit ? "p" : "m") + '">' + (p.won ? "Won" : p.hit ? "Placed" : "Missed") + "</em></div>"; }
   function lanes(race, me) {
     if (!race || !race.picks || !race.picks.length) return "";
-    return '<div style="margin-top:14px"><small>Chance to finish in the first ' + (race.places || 2) + "</small>" + race.picks.slice(0, 3).map(function (q) { return '<div class="ln' + (q.no === me ? " me" : "") + '"><div class="x"><span>' + q.no + "&ensp;" + esc(q.name) + "</span><span>" + q.chance + '%</span></div><div class="bar"><i style="width:' + Math.min(100, q.chance) + '%"></i></div></div>'; }).join("") + "</div>";
+    return '<div style="margin-top:14px"><small>Chance to finish in the first ' + (race.places || 2) + "</small>" + race.picks.slice(0, 3).map(function (q) { return '<div class="ln' + (q.no === me ? " me" : "") + '"><div class="x"><span>' + q.no + "&ensp;" + esc(q.name) + "</span><span>" + TS().estimate(q.chance) + '</span></div><div class="bar"><i style="width:' + Math.min(100, q.chance) + '%"></i></div></div>'; }).join("") + "</div>";
   }
   function aim(t) { return t.side === "lay_sp" ? "To miss a place" : t.places === 2 ? "To run 1st or 2nd" : "To run in the first 3"; }
-  function head(l, name, s) { return '<div class="x"><small>' + l + '</small><span class="tag">Paper only</span></div><h1' + (name.length > 15 ? ' class="long"' : "") + ">" + esc(name) + "</h1>"; }
+  function head(l, name, s) { return '<div class="x xw"><small>' + l + '</small><span class="tag te-paper-lbl">' + esc(TS().PAPER_LABEL) + '</span></div><h1' + (name.length > 15 ? ' class="long"' : "") + ">" + esc(name) + "</h1>"; }
   function cd(s) { return '<div class="cd"><small>Jumps in</small><b data-to="' + s + '">' + left(s) + "</b></div>"; }
 
   function staleBanner() {
     var af = checkAppDataFreshness(data.appData);
     if (!af || !af.stale) return "";
-    var maskTxt = af.wrapperMasked ? " (outer built_at masked stale data)" : "";
-    var ageTxt = (af.invalidDate || af.innerHours == null)
-      ? "invalid/missing date"
-      : af.futureDate
-        ? ("future-dated (" + Math.abs(af.innerHours).toFixed(1) + "h ahead)")
-        : (af.innerHours.toFixed(1) + "h old");
-    return '<section class="card"><h2>STALE historical data</h2><small>app_data.json data_to is <b>' + esc(af.dataTo || "missing") + '</b> (' + esc(ageTxt) + ')' + esc(maskTxt) + '.</small></section>';
+    var word = af.invalidDate || af.innerHours == null ? "no valid date" : af.futureDate ? "a date in the future" : "to " + TS().dayLabel(af.dataTo, true);
+    return '<section class="card"><h2>Older results are out of date</h2><small>The past race results on this phone run ' + esc(word) + '. Today’s races and picks come from newer files.</small></section>';
   }
 
+  /* What-if: what commission would do to records the feeds score with none. Rates are the ones the feeds state. */
   function commCard(mode) {
-    var dr = data.dogs ? analyzeDayReportCommission(data.dogs) : null;
-    var lg = data.league ? analyzeLeagueCommission(data.league) : null;
-    var ratePct = Math.round(commRate * 100);
-    var rateSw = '<div class="sw" role="group" aria-label="Betfair AU commission rate">' +
-      [[0.05, "5%"], [0.08, "8% Racing"], [0.10, "10% NSW/VIC"]].map(function (r) {
-        return '<button type="button" data-comm="' + r[0] + '" aria-pressed="' + (Math.abs(commRate - r[0]) < 0.001) + '">' + r[1] + "</button>";
-      }).join("") + "</div>";
-    if (mode === "today" && dr && dr.noCommission) {
-      var rows = ["stars", "all"].filter(function (k) { return !!dr.buckets[k]; }).map(function (k) {
-        var b = dr.buckets[k];
-        var sel = ratePct === 5 ? b.net5 : ratePct === 10 ? b.net10 : b.net8;
-        return '<div class="r x"><div><b>' + esc(k) + ' (' + b.bets + ' bets)</b><small>Gross ' + pct(b.grossRoiPct) + ' · 8%: ' + pct(b.net8) + ' · 10%: ' + pct(b.net10) + '</small></div><em class="' + (sel >= 0 ? "w" : "m") + '">' + pct(sel) + '</em></div>';
-      }).join("");
-      return rows ? '<section class="card"><h2>Betfair AU commission check</h2><small>day_report.json says &ldquo;no commission&rdquo; — net ROI at ' + ratePct + '%:</small>' + rateSw + rows + "</section>" : "";
+    var T = TS(), rates = T.statedRates(data.sports && data.sports.sports), src = mode === "today" ? data.dogs : data.league;
+    if (!rates.length || !hasNoCommission(src)) return "";
+    var rate = rates.indexOf(commRate) >= 0 ? commRate : rates[0], word = T.estimate(100 * rate), rows = [], note = "";
+    if (mode === "today") [["stars", "Combined-rule picks"], ["all", "Every pick"]].forEach(function (k) { var b = src.totals && src.totals[k[0]]; if (b && b.bets) rows.push([k[1], b.bets, 100 * b.placed / b.bets, b.profit_pct]); });
+    else {
+      var S = (src.styles || []).filter(function (s) { return s && T.enough(s.bets); }).sort(function (a, b) { return b.bets - a.bets || String(a.style).localeCompare(String(b.style)); });
+      var up = function (c) { return S.filter(function (s) { return T.figure("return", c == null ? s.profit_pct : T.afterCommission(s.profit_pct, s.hit_pct, c), s.bets).cls === "up"; }).length; };
+      note = " Of " + S.length + " picking styles with 30 or more bets, " + up(null) + " are ahead before commission and " + up(rate) + " after " + word + ". Most bets first:";
+      rows = S.slice(0, 4).map(function (s) { return [s.style, s.bets, s.hit_pct, s.profit_pct]; });
     }
-    if (mode === "working" && lg && lg.noCommission && lg.positiveGrossCount > 0) {
-      var flSel = ratePct === 5 ? lg.flippedCounts["5"] : ratePct === 10 ? lg.flippedCounts["10"] : lg.flippedCounts["8"];
-      return '<section class="card"><h2>Betfair AU commission check (league)</h2>' +
-        '<small>league.json says &ldquo;no commission&rdquo;. At ' + ratePct + '% commission, <b>' + flSel + ' of ' + lg.positiveGrossCount + '</b> positive gross styles flip negative (<b>' + lg.flippedCounts["8"] + '/' + lg.positiveGrossCount + '</b> at 8% &amp; <b>' + lg.flippedCounts["10"] + '/' + lg.positiveGrossCount + '</b> at 10%).</small>' +
-        rateSw +
-        lg.rows.slice(0, 4).map(function (r) {
-          var sel = ratePct === 5 ? r.net5 : ratePct === 10 ? r.net10 : r.net8;
-          return '<div class="r x"><div><b>' + esc(r.style) + '</b><small>N=' + r.bets + ' · Gross ' + pct(r.grossRoiPct) + ' · 8%: ' + pct(r.net8) + ' · 10%: ' + pct(r.net10) + '</small></div><em class="' + (sel >= 0 ? "w" : "m") + '">' + pct(sel) + '</em></div>';
-        }).join("") + "</section>";
-    }
-    return "";
+    return rows.length ? '<section class="card"><h2>What commission would do</h2><small>These records are scored with no commission.' + esc(note) + '</small><div class="sw" role="group" aria-label="Commission rate">' + rates.map(function (r) { return '<button type="button" data-comm="' + r + '" aria-pressed="' + (r === rate) + '">' + T.estimate(100 * r) + "</button>"; }).join("") + "</div>" + rows.map(function (r) {
+      var a = fmtRet(T.afterCommission(r[3], r[2], rate), r[1]);
+      return '<div class="r x"><div><b>' + esc(r[0]) + "</b><small>" + T.countWords(r[1]) + ". No commission: " + esc(T.say("return", r[3], r[1], 1, true)) + '</small></div><em class="' + tone(a) + '">' + esc(a.tooSmall ? "not enough data" : a.text) + "</em></div>";
+    }).join("") + "</section>" : "";
   }
 
   function vNow() {
     var up = spots(), t = up[0], h, nx = races().filter(function (r) { return r.start > now() && r.places !== 0 && r.picks && r.picks.length; }).sort(function (a, b) { return a.start - b.start; });
     if (t) {
       var race = races().filter(function (r) { return r.code === t.code && r.track === t.track && r.race === t.race; })[0];
-      h = '<section class="card f">' + head("Next pick: " + esc(t.track) + " race " + t.race, t.runner) + '<div class="x"><div><small>Our pick</small><span class="pick">' + aim(t) + "</span></div>" + cd(t.start) + "</div>" + lanes(race, t.box) + '<small style="margin-top:12px">Counts only if the price is $' + Number(t.limit_num).toFixed(2) + (t.side === "lay_sp" ? " or less" : " or more") + "</small></section>";
-      if (up.length > 1) h += '<section class="card"><h2>More picks today</h2>' + up.slice(1).map(function (u) { return '<div class="r x"><div><b>' + esc(u.runner) + "</b><small>" + esc(u.track) + " race " + u.race + (u.side === "lay_sp" ? ", to miss a place" : "") + "</small></div><b>" + time(u.start) + "</b></div>"; }).join("") + "</section>";
+      h = '<section class="card f">' + head("The next pick: " + esc(t.track) + " race " + t.race, t.runner) + '<div class="x"><div><small>Our pick</small><span class="pick">' + aim(t) + "</span></div>" + cd(t.start) + "</div>" + lanes(race, t.box) + '<small style="margin-top:12px">Scored automatically on paper after the race finishes. Paper research only, not betting advice.</small></section>';
+      if (up.length > 1) h += '<section class="card"><div class="x xw"><h2>More picks today</h2><span class="tag te-paper-lbl">' + esc(TS().PAPER_LABEL) + '</span></div>' + up.slice(1).map(function (u) { return '<div class="r x"><div><b>' + esc(u.runner) + "</b><small>" + esc(u.track) + " race " + u.race + (u.side === "lay_sp" ? ", to miss a place" : ", to place") + "</small></div><b>" + time(u.start) + "</b></div>"; }).join("") + "</section>";
       h += jumps(nx.filter(function (r) { return r !== race; }), "Next races") + tracks(nx) + recentRuns(nx, up.length) + today1();
     } else if (nx[0]) {
       h = '<section class="card f">' + head("Next race: " + esc(nx[0].track) + " race " + nx[0].race, nx[0].picks[0].name) + '<div class="x"><div><small>No picks left today</small><span class="pick">Most likely runner</span></div>' + cd(nx[0].start) + "</div>" + lanes(nx[0], nx[0].picks[0].no) + "</section>";
@@ -316,7 +262,7 @@
     } else h = '<section class="card f"><small>Now</small><h1 class="mid">' + (off() ? "No races loaded" : "No more races today") + "</h1><small>" + (off() ? "Some days, like Christmas Day, have no racing. " : "") + 'The next pick shows here when ' + (off() ? "new" : "the new day’s") + " races are loaded.</small></section>" + (latest(1).length ? '<section class="card"><h2>Last results' + (off() ? on() : "") + "</h2>" + latest(18).map(resRow).join("") + "</section>" : "") + byTrack() + today1() + (off() ? soon() : "");
     return staleBanner() + h;
   }
-  function jumps(a, t) { return a.length ? '<section class="card"><h2>' + t + '</h2><small>With our most likely runner</small>' + a.slice(0, 6).map(function (r) { return '<div class="r x"><div><b>' + esc(r.track) + " race " + r.race + "</b><small>" + (r.code === "dogs" ? "Dogs, " : "Horses, ") + esc(r.picks[0].name) + " " + r.picks[0].chance + "%</small></div><b>" + time(r.start) + "</b></div>"; }).join("") + "</section>" : ""; }
+  function jumps(a, t) { return a.length ? '<section class="card"><div class="x xw"><h2>' + t + '</h2><span class="tag te-paper-lbl">' + esc(TS().PAPER_LABEL) + '</span></div><small>With our most likely runner</small>' + a.slice(0, 6).map(function (r) { return '<div class="r x"><div><b>' + esc(r.track) + " race " + r.race + "</b><small>" + (r.code === "dogs" ? "Dogs, " : "Horses, ") + esc(r.picks[0].name) + " " + TS().estimate(r.picks[0].chance) + "</small></div><b>" + time(r.start) + "</b></div>"; }).join("") + "</section>" : ""; }
   /* late in the day the lists above get short, so the latest results fill the page */
   function recentRuns(nx, n) { var m = {}; nx.forEach(function (x) { m[x.code + x.track] = 1; }); var l = latest(Math.max(0, Math.min(17, 24 - n - Math.min(6, nx.length) - Math.min(8, Object.keys(m).length)))); return l.length && l.length > 2 ? '<section class="card"><h2>Latest results' + (off() ? on() : "") + '</h2>' + l.map(resRow).join("") + "</section>" : ""; }
   /* meetings still racing, in the order they next jump */
@@ -330,20 +276,25 @@
     o.sort(function (x, y) { return y.n - x.n; });
     return o.length ? '<section class="card"><h2>Track by track' + (off() ? on() : "") + '</h2><small>Won or placed, busiest tracks first</small>' + o.slice(0, 6).map(function (x) { return '<div class="r t"><div class="x"><b>' + esc(x.t) + "</b><b>" + x.h + " of " + x.n + '</b></div><div class="bar" aria-hidden="true"><i style="width:' + Math.round(100 * x.h / x.n) + '%"></i></div><small>' + x.c + "</small></div>"; }).join("") + "</section>" : "";
   }
-  function today1() { var g = count("dogs"), h = count("horses"); return g.pct == null && h.pct == null ? "" : '<button type="button" class="card go" data-tab="today">' + [g.pct != null && "Dogs " + g.pct + "%", h.pct != null && "Horses " + h.pct + "%"].filter(Boolean).join(", ") + " landed" + on() + "</button>"; }
+  function today1() { var g = count("dogs"), h = count("horses"); return !g.run && !h.run ? "" : '<button type="button" class="card go" data-tab="today">' + [g.run && "Dogs " + g.hit + " of " + g.run, h.run && "Horses " + h.hit + " of " + h.run].filter(Boolean).join(", ") + " landed" + on() + "</button>"; }
   function on() { var o = off() ? String(data.last && data.last.day || "") : String(data.races && data.races.day || data.dogs && data.dogs.day || "").slice(0, 10), t = off() ? "" : new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" }); return !o || o === t ? " today" : ", " + day(o + "T12:00:00"); }
   /* one square per race, in jump order: bright won, white placed, red missed */
   function squares(code, t) { var a = picks(code).filter(function (p) { return p.done; }).sort(function (x, y) { return x.start - y.start; }), best = 0, run = 0; if (!a.length) return ""; a.forEach(function (p) { run = p.hit ? run + 1 : 0; best = Math.max(best, run); }); return '<section class="card"><h2>' + t + '</h2><small>Oldest to newest. Best run: ' + best + ' in a row</small><div class="sq" role="img" aria-label="' + a.length + ' results in the order they jumped">' + a.map(function (p) { return '<i class="' + (p.won ? "c1" : p.hit ? "c2" : "c3") + '"></i>'; }).join("") + "</div></section>"; }
   function vToday() {
     var g = count("dogs"), h = count("horses"), l = latest(12);
     function card(n, c, focus) {
-      if (c.pct == null) return '<section class="card' + (focus ? " f" : "") + '"><h2>' + n + "</h2><small>" + (c.all ? "No results yet. " + c.togo + " still to run." : "No races loaded for today.") + "</small></section>";
+      if (!c.run) return '<section class="card' + (focus ? " f" : "") + '"><h2>' + n + "</h2><small>" + (c.all ? "No results yet. " + c.togo + " still to run." : "No races loaded for today.") + "</small></section>";
       var b = [["c1", c.won, "won", "#8bffd0"], ["c2", c.pl, "placed", "#e6f5ed"], ["c3", c.miss, "missed", "#e0503f"], ["c4", c.togo, "to run", "rgba(255,255,255,.3)"]];
-      return '<section class="card' + (focus ? " f" : "") + '"><h2>' + n + '</h2><div class="x"><span class="big"' + (focus ? "" : ' style="font-size:44px"') + ">" + c.pct + '%</span><small style="text-align:right">' + c.hit + " of " + c.run + "<br>won or placed</small></div>" + '<div class="split" aria-hidden="true">' + b.map(function (x) { return x[1] ? '<i class="' + x[0] + '" style="flex:' + x[1] + '"></i>' : ""; }).join("") + '</div><div class="key">' + b.map(function (x) { return '<span style="--k:' + x[3] + '"><b>' + x[1] + "</b> " + x[2] + "</span>"; }).join("") + "</div></section>";
+      return '<section class="card' + (focus ? " f" : "") + '"><h2>' + n + '</h2><div class="x"><span class="big"' + (focus ? "" : ' style="font-size:44px"') + ">" + c.hit + ' of ' + c.run + '</span><small style="text-align:right">won or placed</small></div><small>Win or place rate: ' + esc(TS().say("rate", 100 * c.hit / c.run, c.run, 0)) + "</small>" + '<div class="split" aria-hidden="true">' + b.map(function (x) { return x[1] ? '<i class="' + x[0] + '" style="flex:' + x[1] + '"></i>' : ""; }).join("") + '</div><div class="key">' + b.map(function (x) { return '<span style="--k:' + x[3] + '"><b>' + x[1] + "</b> " + x[2] + "</span>"; }).join("") + "</div></section>";
     }
     var w = on(), sp = sports();
+    var howCard = '<section class="card"><h2>Where these figures come from</h2>' +
+      '<div class="r"><b>Published paper-test files</b><small>Every race, pick and result is read directly from Track Edge’s published files. This phone view works out no picks, prices or figures of its own.</small></div>' +
+      '<div class="r"><b>Paper scoring, before commission</b><small>Settled picks are scored automatically on paper at the last logged Betfair place price before jump, with no real money staked. Use the commission switch above to see what exchange fees would change.</small></div>' +
+      '<div class="r"><b>Small samples and older history</b><small>Rules without enough settled results show “not enough data” instead of a headline percentage, and today’s sealed forward races stay separate from older historical files.</small></div>' +
+      '</section>';
     return card("Dog picks" + w, g, true) + commCard("today") + squares("dogs", "Dogs, race by race") + card("Horse picks" + w, h) + squares("horses", "Horses, race by race") + byTrack() + (l.length ? '<section class="card"><h2>Latest results' + (off() ? on() : "") + '</h2>' + l.map(resRow).join("") + "</section>" : "") +
-      (sp.run ? '<button type="button" class="card go" data-open="sports"><span>Sports so far: ' + sp.won + " of " + sp.run + " won<small>All 18 sports, on paper</small></span></button>" : "");
+      (sp.run ? '<button type="button" class="card go" data-open="sports"><span>Sports so far: ' + sp.won + " of " + sp.run + " won<small>All 18 sports, on paper</small></span></button>" : "") + howCard;
   }
   function sports() { var a = data.sports && data.sports.sports || [], w = 0, n = 0; a.forEach(function (x) { w += x.wins || 0; n += x.bets || 0; }); return { won: w, run: n }; }
   /* the next few games, each game once */
@@ -351,44 +302,52 @@
     var m = {}, up = (data.sports && data.sports.upcoming || []).filter(function (u) { if (!(Date.parse(u.start) / 1000 > now()) || m[u.event]) return false; return m[u.event] = 1; }).sort(function (x, y) { return Date.parse(x.start) - Date.parse(y.start); }).slice(0, off() ? 5 : 8);
     return up.length ? '<section class="card"><h2>Sports coming up</h2>' + up.map(function (u) { var s = Date.parse(u.start) / 1000; return '<div class="r x"><div><b>' + esc(u.event) + "</b><small>" + esc(u.comp || String(u.sport).replace(/_/g, " ")) + '</small></div><b style="text-align:right">' + time(s) + "<small>" + day(u.start) + "</small></b></div>"; }).join("") + "</section>" : "";
   }
-  /* each sport with results, then what is still to start */
+  /* each sport with results, ordered neutrally by sample size N descending (winners and losers together) */
   function bySport() {
-    var a = (data.sports.sports || []).slice(), all = a.filter(function (x) { return x.bets > 0; }).sort(function (x, y) { return y.roi_pct - x.roi_pct; }), on = all.filter(function (x) { return x.roi_pct > 0; }), dn = all.filter(function (x) { return !(x.roi_pct > 0); }), off = a.filter(function (x) { return !x.bets; });
+    var a = (data.sports.sports || []).slice();
+    var settled = a.filter(function (x) { return x.bets > 0; }).sort(function (x, y) { return (y.bets || 0) - (x.bets || 0) || String(x.label || "").localeCompare(String(y.label || "")); });
+    var off = a.filter(function (x) { return !x.bets; });
     function names(q) { return q.map(function (x) { return esc(x.label); }).join(", "); }
-    return (all.length ? '<section class="card"><h2>Sports in front so far</h2><small>' + on.length + " of the " + all.length + " with results. Paper return, and how many won</small>" + on.map(function (x) { return '<div class="r t"><div class="x"><b>' + esc(x.label) + '</b><em class="w">' + pct(x.roi_pct) + '</em></div><div class="bar" aria-hidden="true"><i style="width:' + Math.round(x.win_pct) + '%"></i></div><small>' + x.wins + " of " + x.bets + " won</small></div>"; }).join("") + (dn.length ? '<div class="r"><b>Behind so far</b><small>' + names(dn) + "</small></div>" : "") + (off.length ? '<div class="r"><b>No results yet</b><small>' + names(off) + "</small></div>" : "") + "</section>" : "") +
+    return (settled.length ? '<section class="card"><h2>All ' + settled.length + ' sports with results</h2><small>Most results first, ahead and behind together. Before commission.</small>' + settled.map(function (x) {
+      var r = fmtRet(x.roi_pct, x.bets);
+      return '<div class="r t"><div class="x"><b>' + esc(x.label) + '</b><em class="' + tone(r) + '">' + esc(r.withCount) + '</em></div><div class="bar" aria-hidden="true"><i style="width:' + (r.tooSmall ? 0 : Math.round(x.bets > 0 && x.wins != null ? (100 * x.wins / x.bets) : x.win_pct)) + '%"></i></div><small>' + x.wins + ' won, ' + x.missed + ' missed. Win rate ' + esc(TS().say("rate", (x.bets > 0 && x.wins != null) ? (100 * x.wins / x.bets) : x.win_pct, x.bets, 0, true)) + '</small></div>';
+    }).join("") + (off.length ? '<div class="r"><b>No results yet</b><small>' + names(off) + "</small></div>" : "") + "</section>" : "") +
       soon();
   }
-  function tally() { var a = data.racing.tests || [], f = a.filter(function (t) { return t.roi_pct > 0; }).length, hot = a.filter(function (t) { return t.form_state === "HOT"; }).length; return '<section class="card"><h2>All racing tests</h2><div class="split" aria-hidden="true"><i class="c1" style="flex:' + f + '"></i><i class="c4" style="flex:' + (a.length - f) + '"></i></div><div class="key"><span style="--k:#8bffd0"><b>' + f + '</b> in front</span><span style="--k:rgba(255,255,255,.3)"><b>' + (a.length - f) + "</b> behind</span></div><small style=\"margin-top:8px\">" + hot + " are running hot lately. Worked out from about 38 days of races.</small></section>"; }
-  /* fills the list while few sports tests have 10 results */
-  function early(n) { var a = (data.sports.tests || []).filter(function (t) { return t.bets >= 3 && t.bets < 10 && t.roi_pct > 0; }).sort(function (x, y) { return y.bets - x.bets || y.roi_pct - x.roi_pct; }).slice(0, Math.max(0, n)); return a.length ? '<section class="card"><h2>Also in front, very early</h2><small>Under 10 results each, too few to mean much</small>' + a.map(function (t) { return '<div class="r x"><div><b>' + esc(plain(t.name, true)) + "</b><small>" + t.won_clean + " of " + t.bets + " won</small></div></div>"; }).join("") + "</section>" : ""; }
+  function tally() {
+    var a = data.racing.tests || [], f = a.filter(function (t) { return fmtRet(t.roi_pct, t.bets).cls === "up"; }).length, b = a.filter(function (t) { return TS().enough(t.bets); }).length - f, sm = a.length - f - b;
+    var ds = a.map(function (t) { return Number(t.total_days); }).filter(function (v) { return isFinite(v) && v > 0; });
+    var spanTxt = ds.length ? (Math.min.apply(null, ds) + " to " + Math.max.apply(null, ds) + " betting days") : "date span not stated";
+    return '<section class="card"><h2>All racing tests</h2><div class="split" aria-hidden="true"><i class="c1" style="flex:' + f + '"></i><i class="c5" style="flex:' + b + '"></i></div><div class="key"><span style="--k:#8bffd0"><b>' + f + '</b> ahead</span><span style="--k:#5a7d6f"><b>' + b + "</b> behind or level</span>" + (sm ? '<span style="--k:rgba(255,255,255,.3)"><b>' + sm + "</b> under 30 bets</span>" : "") + '</div><small style="margin-top:8px">Span: ' + esc(spanTxt) + '.</small></section>';
+  }
+  function early(n) { return ""; }
   function sportTally() {
-    var a = data.sports.tests || [], n = a.filter(function (t) { return t.bets > 0; }), f = n.filter(function (t) { return t.roi_pct > 0; }).length, w = a.length - n.length;
-    return n.length ? '<section class="card"><h2>All sports tests</h2><div class="split" aria-hidden="true"><i class="c1" style="flex:' + f + '"></i><i class="c4" style="flex:' + (n.length - f) + '"></i></div><div class="key"><span style="--k:#8bffd0"><b>' + f + '</b> in front</span><span style="--k:rgba(255,255,255,.3)"><b>' + (n.length - f) + "</b> behind</span></div>" + (w ? '<small style="margin-top:8px">' + w + " more are waiting for a first result.</small>" : "") + "</section>" : "";
+    var a = data.sports.tests || [], elig = a.filter(function (t) { return t.bets >= 30; }), f = elig.filter(function (t) { return fmtRet(t.roi_pct, t.bets).cls === "up"; }).length, b = elig.length - f, sm = a.filter(function (t) { return t.bets > 0 && t.bets < 30; }).length, w = a.filter(function (t) { return !t.bets; }).length;
+    return a.length ? '<section class="card"><h2>All sports tests</h2><div class="split" aria-hidden="true"><i class="c1" style="flex:' + f + '"></i><i class="c5" style="flex:' + b + '"></i><i class="c4" style="flex:' + sm + '"></i></div><div class="key"><span style="--k:#8bffd0"><b>' + f + '</b> ahead</span><span style="--k:#5a7d6f"><b>' + b + '</b> behind or level</span><span style="--k:rgba(255,255,255,.3)"><b>' + sm + "</b> under 30 bets</span></div>" + (w ? '<small style="margin-top:8px">' + w + " more are waiting for a first result.</small>" : "") + "</section>" : "";
   }
-  /* same tests, last 30 results only */
-  function recent() { var a = (data.racing.tests || []).filter(function (t) { return t.bets >= 60 && t.recent30_roi > 0; }).sort(function (x, y) { return y.recent30_roi - x.recent30_roi; }).slice(0, 4); return a.length ? '<section class="card"><h2>Best lately</h2><small>Last 30 results only, so it can change fast</small>' + a.map(function (t) { return '<div class="r x"><div><b>' + esc(plain(t.name)) + "</b><small>" + t.bets.toLocaleString("en-AU") + ' results in all</small></div><em class="w">' + pct(t.recent30_roi) + "</em></div>"; }).join("") + "</section>" : ""; }
+  function recent() {
+    var a = (data.racing.tests || []).filter(function (t) { return t.bets >= 60; }).sort(function (x, y) { return (y.bets || 0) - (x.bets || 0); }).slice(0, 4);
+    return a.length ? '<section class="card"><h2>Last 30 bets</h2><small>For the tests with the most results</small>' + a.map(function (t) {
+      var r = fmtRet(t.recent30_roi, 30);
+      return '<div class="r x"><div><b>' + esc(plain(t.name)) + "</b><small>" + t.bets.toLocaleString("en-AU") + ' results in all</small></div><em class="' + tone(r) + '">' + esc(r.text) + "</em></div>";
+    }).join("") + "</section>" : "";
+  }
   function proof() {
-    return '<section class="card d"><small>Proven to make money?</small><h1 class="mid">Not yet</h1><small>No date yet. A rule has to stay ahead on enough new races first.</small></section>';
-  }
-  function wilsonStr(k, n) {
-    k = Math.max(0, Number(k) || 0); n = Math.max(0, Number(n) || 0);
-    if (!n) return "";
-    var p = Math.min(1, k / n), z = 1.96, z2 = z * z, d = 1 + z2 / n, c = (p + z2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / d;
-    return "95% CI " + Math.max(0, (c - h) * 100).toFixed(0) + "–" + Math.min(100, (c + h) * 100).toFixed(0) + "%";
+    var c = data.leads && data.leads.countdowns, held = c ? Object.keys(c).filter(function (k) { return c[k] && c[k].proven === true && c[k].older_races === "held"; }) : [];
+    return '<section class="card d"><small>Is anything proven?</small><h1 class="mid">' + (!c ? "Could not check" : held.length ? esc(held.join(" and ")) + " passed" : "Not yet") + "</h1><small>" + (!c ? "The rules feed did not load." : held.length ? "Passed the luck check and held on older races. Past results are not a promise." : "A rule has to stay ahead on enough new races first.") + "</small></section>";
   }
   function vWorking() {
     var h = '<div class="sw" role="group" aria-label="Which tests">' + [["racing", "Racing"], ["sports", "Sports"]].map(function (k) { return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (kind === k[0]) + '">' + k[1] + "</button>"; }).join("") + "</div>";
-    var src = data[kind], all = src && src.tests || [], few = kind === "sports" ? 10 : 30;
-    var top = all.filter(function (t) { return t.roi_pct > 0 && t.bets >= few; }).sort(function (a, b) { return b.roi_pct - a.roi_pct; }).slice(0, 8);
-    if (!src) h += '<section class="card"><h2>Tests are not loaded</h2><small>They show here once the phone is back online.</small></section>';
-    else h += '<section class="card"><h2>' + (kind === "sports" ? "Top on sports so far" : "Top on racing so far") + "</h2><small>With at least " + few + " results · N&lt;30 flagged early sample</small>" + (top.length ? top.map(function (t) {
-      var sp = kind === "sports", w = Math.round(sp ? t.strike_pct : 100 * t.green_days / t.total_days);
-      var ci = sp ? wilsonStr(t.won_clean, t.bets) : wilsonStr(t.green_days, t.total_days);
-      var early = t.bets < 30 ? " · Early Sample (N<30 — not statistically significant)" : "";
-      return '<div class="r t"><div class="x"><b>' + esc(plain(t.name, sp)) + '</b><em class="w">' + pct(t.roi_pct) + '</em></div><div class="bar" aria-hidden="true"><i style="width:' + w + '%"></i></div><small>' + (sp ? w + "% won, " : t.green_days + " of " + t.total_days + " days ahead, ") + "N=" + t.bets.toLocaleString("en-AU") + " · " + ci + "</small><small>Not proven yet" + early + "</small></div>";
-    }).join("") : '<div class="r">None are in front yet.</div>') + "</section>";
+    var src = data[kind], all = src && src.tests || [], few = 30;
+    /* Neutral order: largest sample N first (winners and losers together), never winner-first */
+    var top = all.filter(function (t) { return t.bets >= few; }).sort(function (a, b) { return (b.bets || 0) - (a.bets || 0) || String(a.name || "").localeCompare(String(b.name || "")); }).slice(0, 8);
+    if (!src) h += '<section class="card"><h2>Could not load tests</h2><small>They show here once the feed loads.</small></section>';
+    else h += '<section class="card"><h2>' + (kind === "sports" ? "Sports tests" : "Racing tests") + "</h2><small>Most results first, ahead and behind together. Showing " + top.length + " of " + all.filter(function (t) { return t.bets >= few; }).length + " with 30 or more bets.</small>" + (top.length ? top.map(function (t) {
+      var sp = kind === "sports", k = sp ? t.won_clean : t.green_days, n = sp ? t.bets : t.total_days, r = fmtRet(t.roi_pct, t.bets), rng = TS().range(k, n);
+      return '<div class="r t"><div class="x"><b>' + esc(plain(t.name, sp)) + '</b><em class="' + tone(r) + '">' + esc(r.withCount) + '</em></div><div class="bar" aria-hidden="true"><i style="width:' + (TS().enough(n) ? Math.round(100 * k / n) : 0) + '%"></i></div><small>' + k + " of " + n + (sp ? " won" : " days ahead") + (rng ? ", a rate that " + rng : "") + "</small></div>";
+    }).join("") : '<div class="r">No tests have 30 settled results yet.</div>') + "</section>";
     if (src) h += (kind === "racing" ? commCard("working") : "") + (kind === "sports" ? early(8 - top.length) + bySport() + sportTally() : recent() + tally());
-    h += '<a class="card go" href="./?full=1' + (kind === "sports" ? "#sports" : "&open=tests#tonight") + '">See all ' + (src ? src.total_tests + " " : "") + kind + " tests</a>";
+    h += '<a class="card go" href="./?full=1' + (kind === "sports" ? "#sports" : "&open=tests#tonight") + '">See all ' + (src && src.total_tests ? src.total_tests + " " : "") + kind + " tests</a>";
     return proof() + staleBanner() + h;
   }
   /* alerts: the phone app sends them; this page only keeps the three switches */
@@ -400,9 +359,9 @@
   function vAlerts() {
     var p = prefs(), b = bridge(), t = spots(), l = latest(Math.max(12, 20 - t.length));
     return '<section class="card f"><h2>Tell me about</h2>' + KEYS.map(function (k) { return '<button type="button" class="set x' + (p[k[0]] && b ? " on" : "") + '" role="switch" aria-checked="' + !!(p[k[0]] && b) + '" data-alert="' + k[0] + '"' + (b ? "" : " disabled") + "><span>" + k[1] + "<small>" + k[2] + '</small></span><span class="sws" aria-hidden="true"></span></button>'; }).join("") + (b ? "" : "<small>Alerts need the Track Edge phone app. They can’t be sent from a web page.</small>") + "</section>" +
-      '<section class="card"><h2>Good to know</h2><div class="r"><b>Quiet at night</b><small>Nothing buzzes between 11 pm and 7 am.</small></div><div class="r"><b>Not to the minute</b><small>Android can run an alert a few minutes late, or later on battery saver.</small></div><div class="r"><b>Watch the price</b><small>Many picks are cancelled at the jump because the price moves past our limit.</small></div></section>' +
+      '<section class="card"><h2>Good to know</h2><div class="r"><b>Quiet at night</b><small>Nothing buzzes between 11 pm and 7 am.</small></div><div class="r"><b>Not to the minute</b><small>Android can run an alert a few minutes late, or later on battery saver.</small></div><div class="r"><b>Paper research only</b><small>Records are logged automatically for past-results testing, not for placing real bets.</small></div></section>' +
       proof() +
-      (t.length ? '<section class="card"><h2>Picks still to jump</h2>' + t.map(function (u) { return '<div class="r x"><div><b>' + esc(u.runner) + "</b><small>" + esc(u.track) + " race " + u.race + "</small></div><b>" + time(u.start) + "</b></div>"; }).join("") + "</section>" : "") +
+      (t.length ? '<section class="card"><div class="x xw"><h2>Picks still to jump</h2><span class="tag te-paper-lbl">' + esc(TS().PAPER_LABEL) + '</span></div>' + t.map(function (u) { return '<div class="r x"><div><b>' + esc(u.runner) + "</b><small>" + esc(u.track) + " race " + u.race + "</small></div><b>" + time(u.start) + "</b></div>"; }).join("") + "</section>" : "") +
       (l.length ? '<section class="card"><h2>Latest results' + (off() ? on() : "") + '</h2>' + l.map(resRow).join("") + "</section>" : "");
   }
   var V = { now: vNow, today: vToday, working: vWorking, alerts: vAlerts };
@@ -421,7 +380,7 @@
       futureDate: futureDate,
       mins: mins,
       hours: hours,
-      label: futureDate ? "future-dated (" + Math.abs(hours).toFixed(1) + "h ahead)" : (mins < 1 ? "Just updated" : mins < 20 ? mins + " min ago" : mins < 60 ? "Stale odds (" + mins + "m old)" : mins < 1440 ? "Stale odds (" + Math.floor(mins / 60) + "h old)" : "Stale odds (>24h)")
+      label: futureDate ? "future-dated (" + Math.abs(hours).toFixed(1) + "h ahead)" : (mins < 1 ? "Just updated" : mins < 20 ? mins + " min ago" : mins < 60 ? "Prices " + mins + " min old" : mins < 1440 ? "Prices " + Math.floor(mins / 60) + " h old" : "Prices over a day old")
     };
   }
   function fresh() {
@@ -434,16 +393,19 @@
       base = "Offline";
     } else if (data.races) {
       var rf = checkFeedFreshness(data.races.updated, 20, now() * 1000);
-      base = rf.invalidDate ? "Race feed STALE (invalid/missing date)" : rf.futureDate ? "Race feed STALE (" + rf.label + ")" : rf.label;
+      base = rf.invalidDate ? "Races: no valid date" : rf.futureDate ? "Races: " + rf.label : rf.label;
     }
     var af = checkAppDataFreshness(data.appData);
-    if (af && af.stale) base = (base ? base + " · " : "") + "app_data STALE (" + (af.invalidDate || af.innerHours == null ? "invalid date" : af.futureDate ? "future-dated" : (af.innerHours.toFixed(0) + "h")) + ")";
+    if (af && af.stale) base = (base ? base + " · " : "") + "older results out of date";
     el.textContent = base;
+    var hdr = d.querySelector("header.top");
+    if (hdr && d.body) d.body.style.paddingTop = hdr.offsetHeight + "px";
   }
   function draw() {
+    if (!TS()) { if (view) view.innerHTML = '<section class="card f"><h1 class="mid">Part of the app did not load</h1><small>No figures are shown until it does.</small><button type="button" class="card go" onclick="location.reload()" style="margin:14px 0 0">Try again</button></section>'; return; }
     fresh(); if (!loaded || !view) return;
     var h = Object.keys(data).length ? V[tab]() : '<section class="card f"><h1 class="mid">Can’t reach Track Edge</h1><small>Check the phone is online. It tries again every minute.</small><button type="button" class="card go" data-retry="1" style="margin:14px 0 0">Try again</button></section>';
-    h += '<p class="foot">18+ only. Paper testing only — log paper test (no real money), not betting advice. Chances are you’re about to lose. Gambling Help 1800 858 858, <a href="https://www.gamblinghelponline.org.au" target="_blank" rel="noopener">gamblinghelponline.org.au</a></p>';
+    h += "<p class=\"foot\">18+ only. Paper testing only. Chances are you're about to lose. Log paper test (no real money) \u2014 not betting advice. Gambling Help 1800 858 858, <a href=\"https://www.gamblinghelponline.org.au\" target=\"_blank\" rel=\"noopener\">gamblinghelponline.org.au</a></p>";
     if (h !== drawn) { drawn = h; view.innerHTML = h; }
     [].forEach.call(d.querySelectorAll(".tabs [data-tab]"), function (b) { b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
   }
@@ -467,8 +429,6 @@
     sanitizeText: sanitizeText,
     sanitizeData: sanitizeData,
     betfairNetRoiPct: betfairNetRoiPct,
-    analyzeLeagueCommission: analyzeLeagueCommission,
-    analyzeDayReportCommission: analyzeDayReportCommission,
     checkAppDataFreshness: checkAppDataFreshness,
     renderTab: function (tName, kName) {
       if (kName) kind = kName;

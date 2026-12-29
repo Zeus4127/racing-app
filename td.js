@@ -154,67 +154,9 @@
   function later(f){('requestIdleCallback' in window)?requestIdleCallback(f,{timeout:1500}):setTimeout(f,600)}
   if(d.readyState==='complete')later(boot);else addEventListener('load',function(){later(boot)});
 
-  /* ---------- bank run tester (Tools page) ---------- */
-  function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-  function money(x){return (x<0?'-$':'$')+Math.abs(x).toFixed(Math.abs(x)>=100?0:2)}
-  var seed=20261209;
-  function tool(){
-    var two=pg.querySelector('.g-two');if(!two||two.querySelector('.lv3-sim')||!two.querySelector('#tPrice'))return;
-    var bank0=parseFloat((d.getElementById('tBank')||{}).value)||200;
-    var c=d.createElement('div');c.className='g-card tool lv3-sim';
-    c.innerHTML='<h3>Bank run tester</h3><p style="margin:0">What could happen to your bank over a run of bets? Type a price and how often you think it lands. This phone plays the run 400 times and shows the spread. It is maths only: it does not use our picks or prices, and it is not a forecast.</p>'+
-      '<div class="frm"><label>Price you take ($)<input id="l3P" inputmode="decimal" value="2.20"></label><label>Lands how often (%)<input id="l3H" inputmode="decimal" value="45"></label>'+
-      '<label>Bank ($)<input id="l3B" inputmode="decimal" value="'+bank0+'"></label><label>Stake per bet<select id="l3S"><option value="0.5">0.5% of bank</option><option value="1" selected>1% of bank</option><option value="2">2% of bank</option><option value="5">5% of bank</option></select></label>'+
-      '<label>Number of bets<select id="l3N"><option>100</option><option selected>300</option><option>1000</option></select></label></div>'+
-      '<canvas id="l3C" role="img" aria-label="Chart of simulated bank runs"></canvas>'+
-      '<div class="lv3-key"><span><i style="background:var(--pine,#0b2a21)"></i>middle run</span><span><i style="background:var(--up)"></i>runs that finish ahead</span><span><i style="background:var(--down)"></i>runs that finish behind</span><span><i style="background:var(--ink-3)"></i>your starting bank</span></div>'+
-      '<div class="out" id="l3O" aria-live="polite"></div><div class="verd" id="l3V"></div>'+
-      '<div class="lv3-row"><button type="button" class="g-btn" id="l3R">Play it again</button><p class="lv3-note">The stake stays the same dollar amount for the whole run. Saved nowhere, sent nowhere.</p></div>';
-    two.appendChild(c);
-    var q=function(id){return c.querySelector('#'+id)};
-    function go(){
-      var P=parseFloat(q('l3P').value),H=parseFloat(q('l3H').value)/100,B=parseFloat(q('l3B').value),S=parseFloat(q('l3S').value)/100,N=parseInt(q('l3N').value,10);
-      var out=q('l3O'),ver=q('l3V'),cvs=q('l3C');
-      if(!(P>1)||!(H>0&&H<1)||!(B>0)){out.innerHTML='<div><b>—</b>type a price above $1.00, a chance between 1 and 99, and a bank</div>';ver.textContent='';draw(cvs,[],B||0,N);return}
-      var stake=B*S,R=400,r=rng(seed),ends=[],paths=[],bust=0,dips=[];
-      for(var i=0;i<R;i++){var b=B,lo=B,keep=i<70?[B]:null,dead=false;
-        for(var k=0;k<N;k++){if(!dead){if(b<stake){dead=true;bust++}else{b+=r()<H?stake*(P-1):-stake;if(b<lo)lo=b}}if(keep)keep.push(b)}
-        ends.push(b);dips.push(B-lo);if(keep)paths.push(keep)}
-      var sorted=ends.slice().sort(function(a,b){return a-b}),med=sorted[R>>1],bad=sorted[Math.floor(R*.1)],good=sorted[Math.floor(R*.9)];
-      var ahead=ends.filter(function(e){return e>B}).length/R,edge=H*P-1;
-      dips.sort(function(a,b){return a-b});
-      // the middle run to draw: the kept path whose finish is nearest the median
-      var mid=paths.reduce(function(a,p){return Math.abs(p[N]-med)<Math.abs(a[N]-med)?p:a},paths[0]);
-      out.innerHTML='<div><b class="'+(ahead>=.5?'up':'down')+'">'+Math.round(ahead*100)+'%</b>of runs finish ahead</div>'+
-        '<div><b>'+money(med)+'</b>middle finish, from '+money(B)+'</div>'+
-        '<div><b class="down">'+money(bad)+'</b>a bad run (1 in 10 finish here or lower)</div>'+
-        '<div><b class="up">'+money(good)+'</b>a good run (1 in 10 finish here or higher)</div>'+
-        '<div><b>'+money(dips[R>>1])+'</b>biggest dip in a middle run</div>'+
-        (bust?'<div><b class="down">'+Math.round(bust/R*100)+'%</b>of runs ran out of money</div>':'');
-      ver.textContent='At $'+P.toFixed(2)+' the bet must land '+(100/P).toFixed(1)+'% of the time just to break even. '+
-        (Math.abs(edge)<.005?'At your numbers that is break-even: the spread above is all luck.':edge>0?'At your numbers each $1 staked is worth about '+(edge*100).toFixed(1)+' cents profit on average, if your estimate is right. Even then, look how many runs still finish behind.':'At your numbers each $1 staked loses about '+(-edge*100).toFixed(1)+' cents on average. More bets make that more certain, not less.');
-      draw(cvs,paths,B,N,mid)}
-    function draw(cvs,paths,B,N,mid){
-      var dpr=Math.min(devicePixelRatio||1,2),W=cvs.clientWidth,H=cvs.clientHeight;if(!W)return;cvs.width=W*dpr;cvs.height=H*dpr;
-      var x=cvs.getContext('2d');x.scale(dpr,dpr);x.clearRect(0,0,W,H);if(!paths.length)return;
-      var cs=getComputedStyle(c),up=cs.getPropertyValue('--up').trim()||'#14875a',dn=cs.getPropertyValue('--down').trim()||'#c2413a',ink=cs.getPropertyValue('--ink-3').trim()||'#777',pine=cs.getPropertyValue('--pine').trim()||'#0b2a21';
-      var lo=B,hi=B;paths.forEach(function(p){for(var i=0;i<p.length;i+=4){if(p[i]<lo)lo=p[i];if(p[i]>hi)hi=p[i]}if(p[N]<lo)lo=p[N];if(p[N]>hi)hi=p[N]});
-      var pad=10,sx=(W-pad*2)/N,sy=(H-pad*2)/((hi-lo)||1),Y=function(v){return H-pad-(v-lo)*sy};
-      function line(p,col,a,w){x.beginPath();x.globalAlpha=a;x.strokeStyle=col;x.lineWidth=w;var st=Math.max(1,Math.floor(N/300));
-        for(var i=0;i<=N;i+=st){var X=pad+i*sx;i?x.lineTo(X,Y(p[i])):x.moveTo(X,Y(p[i]))}x.lineTo(pad+N*sx,Y(p[N]));x.stroke()}
-      paths.forEach(function(p){line(p,p[N]>B?up:dn,.22,1)});
-      x.globalAlpha=.8;x.setLineDash([5,5]);x.strokeStyle=ink;x.lineWidth=1;x.beginPath();x.moveTo(pad,Y(B));x.lineTo(W-pad,Y(B));x.stroke();x.setLineDash([]);
-      if(mid)line(mid,pine,1,2.4);x.globalAlpha=1}
-    ['l3P','l3H','l3B'].forEach(function(id){q(id).addEventListener('input',go)});
-    ['l3S','l3N'].forEach(function(id){q(id).addEventListener('change',go)});
-    q('l3R').addEventListener('click',function(){seed=(seed*1103515245+12345)|0;go()});
-    c.addEventListener('submit',function(e){e.preventDefault()});
-    requestAnimationFrame(go);
-    if('ResizeObserver' in window)new ResizeObserver(function(){go()}).observe(q('l3C'));
-  }
-
+  /* Real-money bank run tester and returns calculator removed (paper testing only, 18+). */
   var busy=false;
-  function run(){if(busy)return;busy=true;requestAnimationFrame(function(){busy=false;try{attach()}catch(e){}try{tool()}catch(e){}})}
+  function run(){if(busy)return;busy=true;requestAnimationFrame(function(){busy=false;try{attach()}catch(e){}})}
   new MutationObserver(run).observe(pg,{childList:true,subtree:true});run();
 })();
 
@@ -255,7 +197,7 @@
       if(c.matches('.g-sec'))t=(c.firstChild&&c.firstChild.textContent||c.textContent).trim();
       else if(c.matches('.fnd'))t=(c.querySelector('h3')||{}).textContent||'';
       else if(c.matches('.g-chart'))t=(c.querySelector('h4')||{}).textContent||'';
-      else if(c.id==='mybets')t='My bets';
+      else if(c.id==='mybets')t='Paper log';
       else if(c.matches('.g-two'))t='Tools';
       t=t.trim();if(t&&t.length<34)items.push([t,c])});
     var deep=pg.querySelector('#deep');if(deep)items.push(['Full data',deep]);
@@ -266,33 +208,10 @@
     var after=body.querySelector(':scope>.lv4-rail')||body.querySelector(':scope>.g-kpis');
     if(after)after.insertAdjacentElement('afterend',w);else body.insertBefore(w,body.firstChild)}
 
-  /* ---------- returns calculator (Tools page) ---------- */
-  function money(x){return (x<0?'-$':'$')+Math.abs(x).toFixed(2)}
-  function ret(){
-    var two=pg.querySelector('.g-two');if(!two||two.querySelector('.lv4-ret')||!two.querySelector('#tPrice'))return;
-    var c=el('div','g-card tool lv4-ret');
-    c.innerHTML='<h3>Returns calculator</h3><p style="margin:0">What comes back for a win, a place or a miss? Type your stake and the prices on offer. Maths only, on this phone.</p>'+
-      '<div class="frm"><label>Bet type<select id="l4T"><option value="win">Win</option><option value="place">Place</option><option value="ew" selected>Each way (stake on both)</option></select></label>'+
-      '<label>Stake ($)<input id="l4S" inputmode="decimal" value="2"></label><label>Win price ($)<input id="l4W" inputmode="decimal" placeholder="e.g. 4.50"></label><label>Place price ($)<input id="l4P" inputmode="decimal" placeholder="e.g. 1.80"></label></div>'+
-      '<div class="out" id="l4O" aria-live="polite"></div><div class="verd" id="l4V"></div>';
-    var sim=two.querySelector('.lv3-sim');sim?two.insertBefore(c,sim):two.appendChild(c);
-    var q=function(id){return c.querySelector('#'+id)};
-    function go(){var T=q('l4T').value,S=parseFloat(q('l4S').value),W=parseFloat(q('l4W').value),P=parseFloat(q('l4P').value),o=q('l4O'),v=q('l4V');
-      q('l4W').parentElement.style.display=T==='place'?'none':'';q('l4P').parentElement.style.display=T==='win'?'none':'';
-      var needW=T!=='place',needP=T!=='win';
-      if(!(S>0)||(needW&&!(W>1))||(needP&&!(P>1))){o.innerHTML='<div><b>—</b>type a stake and '+(T==='ew'?'both prices':'the price')+' (above $1.00)</div>';v.textContent='The price is what you get back for each $1, stake included.';return}
-      var out=S*(T==='ew'?2:1),h='';
-      function cell(cls,val,txt){return '<div><b class="'+cls+'">'+val+'</b>'+txt+'</div>'}
-      h+=cell('',money(out),'total you put on');
-      if(T==='win'){h+=cell('up',money(S*W-out),'profit if it wins (returns '+money(S*W)+')')+cell('down',money(-out),'if it does not win')}
-      else if(T==='place'){h+=cell('up',money(S*P-out),'profit if it places (returns '+money(S*P)+')')+cell('down',money(-out),'if it misses the places')}
-      else{var win=S*W+S*P,pl=S*P;h+=cell('up',money(win-out),'profit if it wins (returns '+money(win)+')')+cell(pl-out>=0?'up':'down',money(pl-out),'if it only places (returns '+money(pl)+')')+cell('down',money(-out),'if it misses the places')}
-      o.innerHTML=h;
-      v.textContent=T==='win'?'To break even it must win '+(100/W).toFixed(1)+'% of the time.':T==='place'?'To break even it must place '+(100/P).toFixed(1)+'% of the time.':(pl<out?'A place alone does not cover both stakes at these prices.':'A place alone covers both stakes at these prices.')}
-    ['l4S','l4W','l4P'].forEach(function(id){q(id).addEventListener('input',go)});q('l4T').addEventListener('change',go);go()}
+  /* Returns calculator removed (real-money payout tool — Track Edge is paper testing only). */
 
   /* ---------- closing band: the Level 3 track seen from trackside, wide screens only ---------- */
-  var band=el('section','lv4-band','<div class="in"><div class="eye">Track Edge · racing desk</div><h2>Skipping is a <em>position too.</em></h2><button type="button" class="cta" data-go="tonight">Back to today\'s picks →</button></div>');
+  var band=el('section','lv4-band','<div class="in"><div class="eye">Track Edge · paper research desk</div><h2>Paper testing <em>only.</em></h2><button type="button" class="cta" data-go="tonight">Back to Today →</button></div>');
   band.setAttribute('aria-label','Back to today');
   var foot=d.querySelector('.sitefoot');if(foot)foot.parentNode.insertBefore(band,foot);
   var inBand=false;
@@ -306,7 +225,7 @@
   addEventListener('resize',bandReady);
 
   var busy=false;
-  function run(){if(busy)return;busy=true;requestAnimationFrame(function(){busy=false;[rail,toc,ret].forEach(function(f){try{f()}catch(e){console.error('lv4',e&&e.message)}})})}
+  function run(){if(busy)return;busy=true;requestAnimationFrame(function(){busy=false;[rail,toc].forEach(function(f){try{f()}catch(e){console.error('lv4',e&&e.message)}})})}
   new MutationObserver(run).observe(pg,{childList:true,subtree:true});run();
 })();
 
@@ -322,7 +241,7 @@
     ['card','Card colour',[['','Paper','#fffefb'],['cream','Cream','#fbf3df'],['mint','Mint','#eef7ee'],['ice','Ice blue','#eef5fc'],['sand','Sand','#f5e9d0']]],
     ['acc','Buttons and highlights',[['','Brass','#d9a738'],['orange','Orange','#e8772e'],['sky','Sky blue','#3aa0e8'],['lime','Lime','#84c441'],['coral','Coral','#ea6257']]],
     ['pick','Pick card colour',[['','Cream','#f4ecd8'],['white','White','#ffffff'],['gold','Gold','#f6e2ad'],['mint','Mint','#e2f1e3'],['sky','Sky','#e1edf8']]],
-    ['bo','Best pick tickets',[['','Above the headline'],['under','Under the first screen']]],
+    ['bo','Paper pick cards',[['','Above the headline'],['under','Under the first screen']]],
     ['pat','Page background',[['','Plain'],['grid','Fine grid'],['rings','Track rings'],['dots','Dots'],['fade','Colour fade']]]
   ];
   function get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}

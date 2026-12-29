@@ -12,9 +12,9 @@
       ["Spots", ["#teSelectiveDesk", ".g-body>.g-kpis"]],
       ["Proof dates", ["#money .gl-hd", "#money .gl-grid"]],
       ["Find race", [".g-body>.fnd"]],
-      ["My bets", [".g-body>.g-sec", ".g-body>.pk-board", "#mybets", ".g-body>.g-steps", ".g-body>.g-note"]],
+      ["Paper log", [".g-body>.g-sec", ".g-body>.pk-board", "#mybets", ".g-body>.g-steps", ".g-body>.g-note"]],
       ["Systems", ["#deep"], /systems we|separate test/i],
-      ["Report", ["#deep"], /race report|ways of picking/i],
+      ["Report", ["#deep"], /race report|way of picking/i],
       ["Styles", ["#deep"], /coming up/i],
       ["Next to jump", ["#deep"], /next to jump/i],
       ["Older", ["#deep"], /what's new/i]
@@ -22,9 +22,7 @@
     records: [["Summary", []], ["Full data", ["#deep"]]],
     dogs: [["Summary", []], ["Every dog", ["#deep"]]],
     tools: [
-      ["Stake & price", []],
-      ["Returns & bank test", [".g-two>.lv4-ret", ".g-two>.lv3-sim"]],
-      ["My bets & guide", ["#mybets", ".g-body>.g-sec", ".g-body>.g-steps"]],
+      ["Break-even & log", []],
       ["The sums", ["#deep"]]
     ],
     races: [["Next & winners", []], ["Every race", [".rv-tk", ".rv-list"]]],
@@ -32,7 +30,7 @@
     "horse-picks": [["Picks", []], ["Proof dates", [".dh-leads"]], ["Money & records", [".dh-wrap>.dh-card:not(.dh-sel-lead):not(.dh-mv):not(.dh-leads)"]]]
   };
   /* Today has many parts, so they sit under five tabs; a tab with more than one part shows its own small row of choices */
-  var GROUPS = { tonight: [["Now", ["Now"]], ["Racing tests", ["Racing tests"]], ["Picks", ["Spots", "Next up", "Find race", "Next to jump"]], ["My bets", ["My bets"]], ["More", ["Proof dates", "Systems", "Report", "Styles", "Older"]]] };
+  var GROUPS = { tonight: [["Now", ["Now"]], ["Racing tests", ["Racing tests"]], ["Picks", ["Spots", "Next up", "Find race", "Next to jump"]], ["Paper log", ["Paper log"]], ["More", ["Proof dates", "Systems", "Report", "Styles", "Older"]]] };
   function groups(p) { return GROUPS[p] || MAP[p].map(function (t) { return [t[0], [t[0]]]; }); }
   function at(p, name) { return MAP[p].findIndex(function (t) { return t[0] === name; }); }
   function row(p) { return [].concat.apply([], groups(p).map(function (g) { return g[1]; })); }   /* reading order, for "Next on this page" */

@@ -1,16 +1,16 @@
+/* Track Edge Sports Lab: the paper-testing tracker for sports. Every result comes from TEStats (the one formatter).
+   Commission is each sport's own note in the feed. Order: most settled results first. */
 (function () {
   var DATA = null;
   var LOAD_ERR = false;
   var curSport = "all";
   var showAll = false;
-  var showAllSports = false;
+  var showUnsettledSports = false;
   var showDeepMobile = false;
   var isOpen = false;
   var activeTileIdx = 0;
   var navObserverBound = false;
 
-  /* Programmatic legacy third-party owner name pattern (never stored literally).
-     Scrubs ASCII, fullwidth, Cyrillic/Greek lookalikes, zero-width obfuscations, shared & circular refs. */
   var LEGACY_Z = "[" + String.fromCharCode(122, 90) + "\\uFF3A\\uFF5A\\u0396\\u0417]";
   var LEGACY_A = "[" + String.fromCharCode(97, 65) + "\\uFF21\\uFF41\\u0430\\u0410\\u03B1\\u0391\\u00E0-\\u00E5\\u00C0-\\u00C5]";
   var LEGACY_C = "[" + String.fromCharCode(99, 67) + "\\uFF23\\uFF43\\u0441\\u0421\\u03F2\\u03F9\\u00E7\\u00C7]";
@@ -23,6 +23,9 @@
   var LEGACY_POSS_SP_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s\\s+", "gi");
   var LEGACY_POSS_END_RE = new RegExp(LB + LEGACY_CORE + "['\u2018\u2019`]s" + LA, "gi");
   var LEGACY_WORD_RE = new RegExp(LB + LEGACY_CORE + LA, "gi");
+
+  function TS() { return window.TEStats; }
+  function fmtRet(roi, n, opts) { return TS().formatReturn(roi, n, opts); }
 
   function cleanText(s) {
     if (window.TE90 && window.TE90.sanitizeText) return window.TE90.sanitizeText(s);
@@ -66,7 +69,6 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  function pct(v) { return (v > 0 ? "+" : "") + Number(v || 0).toFixed(1) + "%"; }
   function fmtTime(iso) {
     if (!iso) return "Soon";
     try {
@@ -75,28 +77,7 @@
       return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     } catch (e) { return "Soon"; }
   }
-  function wilsonCI(k, n) {
-    if (window.TE90 && window.TE90.wilsonCI) return window.TE90.wilsonCI(k, n);
-    k = Math.max(0, Number(k) || 0); n = Math.max(0, Number(n) || 0);
-    if (!n) return { lo: 0, hi: 0, p: 0, n: 0 };
-    var p = Math.min(1, k / n), z = 1.96, z2 = z * z, d = 1 + z2 / n, c = (p + z2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / d;
-    return { lo: Math.max(0, (c - h) * 100), hi: Math.min(100, (c + h) * 100), p: p * 100, n: n };
-  }
-  function maxDD(tiles) {
-    if (window.TE90 && window.TE90.maxDrawdownFromTiles) return window.TE90.maxDrawdownFromTiles(tiles);
-    var eq = 0, pk = 0, dd = 0;
-    (tiles || []).forEach(function (t) {
-      var m = /([+-]?\d+(?:\.\d+)?)/.exec(String(t && t.pl_text || ""));
-      eq += m ? parseFloat(m[1]) : (t && t.res === "W" ? 1 : -1);
-      if (eq > pk) pk = eq;
-      if (pk - eq > dd) dd = pk - eq;
-    });
-    return { maxDD: Math.round(dd * 100) / 100 };
-  }
-  function safeZ(z, bets) {
-    var b = Number(bets) || 0, zv = Number(z);
-    return b >= 30 && isFinite(zv) ? zv : null;
-  }
+  function cc(r) { return r.cls === "up" ? "pos" : r.cls === "down" ? "neg" : "early"; }
   function strictFiniteNum(v) {
     if (v == null || typeof v === "boolean") return null;
     if (typeof v === "string" && v.trim() === "") return null;
@@ -104,7 +85,8 @@
     return Number.isFinite(n) ? n : null;
   }
   function betfairNetRoiPct(grossRoiPct, hitPct, commRate) {
-    var effComm = commRate === undefined ? 0.05 : commRate;
+    var effComm = commRate === undefined ? null : commRate;
+    if (effComm === null) return null;
     if (window.TE90 && window.TE90.betfairNetRoiPct) {
       return window.TE90.betfairNetRoiPct(grossRoiPct, hitPct, effComm, 0);
     }
@@ -128,15 +110,25 @@
     };
   }
   var netRoi = betfairNetRoiPct;
-  function badge(st, r30, bets) {
-    var b = Number(bets) || 0;
-    if (b > 0 && b < 30) {
-      return '<span class="sl-form cool" title="Under 30 settled paper bets: not statistically significant">Early Sample (N&lt;30 &mdash; not statistically significant)</span>';
+
+  function sportComm(D, sportKey, testObj) {
+    if (testObj && /\b0%\s*comm/i.test(String(testObj.name || "") + " " + String(testObj.rule_short || ""))) {
+      return { stated: true, rate: 0, rates: [0], pct: 0, pcts: [0], text: "no commission (bookmaker rule)", noCommission: true };
     }
-    var cls = st === "HOT" ? "hot" : st === "STEADY" ? "steady" : st === "COOLING" ? "cool" : st === "COLD" ? "cold" : "wait";
-    var lbl = st === "WAITING" ? "TRACKING" : st;
-    if (st === "HOT" || st === "STEADY" || st === "COOLING") lbl += " · L30 " + pct(r30);
-    return '<span class="sl-form ' + cls + '">' + esc(lbl) + '</span>';
+    var sp = (D && D.sports || []).find(function (s) { return s && s.key === sportKey; });
+    return TS().getCommission(sp);
+  }
+
+  function commNetText(D, t) {
+    if (!TS().enough(t.bets)) return "";
+    var sc = sportComm(D, t.sport, t);
+    if (!sc.stated) return " Commission not stated.";
+    if (sc.noCommission) return " No commission on this one.";
+    var parts = sc.rates.map(function (rate) {
+      var res = netRoi(t.roi_pct, t.strike_pct, rate);
+      return res ? TS().say("return", res.netRoiPct, t.bets, 1, true) + " after " + TS().estimate(100 * rate) + " commission" : "";
+    }).filter(Boolean);
+    return parts.length ? " Would be " + parts.join(", or ") + "." : " Commission not stated.";
   }
 
   function ensureContainer() {
@@ -182,7 +174,6 @@
     }
   }
 
-  /* any other link on the page (logo, Next signal, footer) or the Back button leaves Sports Lab */
   document.addEventListener("click", function (e) {
     if (isOpen && e.target.closest && e.target.closest("[data-go], [data-pg]")) setOpen(false);
   }, true);
@@ -192,70 +183,19 @@
     });
   });
 
-  function buildSquaresPanel(D) {
-    var bt = D.best_test;
-    var tiles = (bt && bt.tiles) ? bt.tiles : [];
-    var totalSlots = 32;
-    if (activeTileIdx >= tiles.length) activeTileIdx = Math.max(0, tiles.length - 1);
-
-    var btCI = bt && bt.bets > 0 ? wilsonCI(bt.won_clean, bt.bets) : null;
-    var btDD = bt ? maxDD(tiles) : { maxDD: 0 };
-    var btZ = bt ? safeZ(bt.luck_z, bt.bets) : null;
-    var btNet5 = bt && bt.bets > 0 ? netRoi(bt.roi_pct, bt.strike_pct != null ? bt.strike_pct : (btCI ? btCI.p : 50), 0.05) : null;
-    var btGauge = (bt && btCI && window.TE90 && window.TE90.gaugeSVG) ? window.TE90.gaugeSVG({ p: btCI.p, lo: btCI.lo, hi: btCI.hi, n: bt.bets, minN: 30 }) : "";
-    var headHtml = bt
-      ? '<div class="sl-panel-hd"><div><span class="sl-tag-gold">' + (bt.bets >= 50 ? '#1 Leading Sports Test' : 'Early Sample (N&lt;30 &mdash; not statistically significant)') + ' · ' + esc(String(bt.sport || "").replace(/_/g, " ").toUpperCase()) + '</span><h2>' + esc(bt.name) + '</h2><p>' + esc(bt.rule_short) + (bt.bets >= 50 && btZ != null ? ' · luck z ' + btZ.toFixed(2) : bt.bets < 30 ? ' · Early Sample (N=' + bt.bets + ' < 30 — z suppressed)' : ' · only ' + bt.bets + ' settled, too few to rank') + (btCI ? ' · 95% Wilson CI ' + btCI.lo.toFixed(1) + '–' + btCI.hi.toFixed(1) + '% · Max DD −' + btDD.maxDD.toFixed(2) + 'u' : '') + (btNet5 ? ' · Net @ 5% Betfair comm ' + pct(btNet5.netRoiPct) : '') + '</p>' + btGauge + '</div>' +
-        '<div class="sl-mini-kpis"><div><b class="' + (bt.roi_pct < 0 ? "neg" : "") + '">' + pct(bt.roi_pct) + '</b><small>gross return %</small></div><div><b>' + bt.bets + '</b><small>settled (N)</small></div><div><b>&minus;' + btDD.maxDD.toFixed(1) + 'u</b><small>max DD</small></div></div></div>'
-      : '<div class="sl-panel-hd"><div><span class="sl-tag-gold">Live Red &amp; Green Results Board</span><h2>Waiting for First Settled Result</h2><p>Green dot = won bet, red = missed bet. Squares fill live as tonight\'s games finish.</p></div></div>';
-
-    var wonN = bt ? bt.won_clean : 0;
-    var missN = bt ? bt.missed : 0;
-    var keyHtml = '<div class="sl-sq-key">' +
-      '<span><i class="sl-ki won"></i> <b>' + wonN + '</b> won</span>' +
-      '<span><i class="sl-ki dn"></i> <b>' + missN + '</b> missed</span>' +
-      '<span><i class="sl-ki open"></i> <b>' + Math.max(0, totalSlots - tiles.length) + '</b> open slots</span>' +
-      (bt && bt.best_streak ? '<span style="margin-left:auto;color:#8bffd0">Best run: ' + bt.best_streak + ' in a row</span>' : '') +
-      '</div>';
-
-    var btns = [];
-    for (var i = 0; i < Math.max(totalSlots, tiles.length); i++) {
-      if (i < tiles.length) {
-        var t = tiles[i];
-        var cls = t.res === "W" ? "won" : "dn";
-        btns.push('<button type="button" class="sl-sq ' + cls + (i === activeTileIdx ? " is-on" : "") + '" data-ti="' + i + '" aria-label="Bet ' + t.n + ': ' + esc(t.label) + '"></button>');
-      } else {
-        btns.push('<span class="sl-sq open" aria-hidden="true"></span>');
-      }
-    }
-
-    var spotHtml = "";
-    if (tiles.length) {
-      var cur = tiles[activeTileIdx] || tiles[tiles.length - 1];
-      var isW = cur.res === "W";
-      spotHtml = '<div class="sl-spot"><div><div class="sl-sp-top"><span>Bet #' + cur.n + ' of ' + tiles.length + '</span><em class="' + (isW ? "won" : "dn") + '">' + (isW ? "Won" : "Missed") + '</em></div>' +
-        '<b>' + esc(cur.label) + '</b><small>' + esc(cur.day + " · " + cur.pl_text + " · tap any square or < > to inspect") + '</small></div>' +
-        '<div class="sl-sp-act"><button type="button" class="sl-step" data-step="-1" aria-label="Previous">&#8249;</button><button type="button" class="sl-step" data-step="1" aria-label="Next">&#8250;</button></div></div>';
-    } else {
-      spotHtml = '<div class="sl-spot"><div><b>Logging live pre-match prices across ' + (D.total_active_markets || 0) + ' markets</b><small>First settled squares appear here automatically every 10 minutes.</small></div></div>';
-    }
-
-    return '<div class="sl-panel">' + headHtml + keyHtml + '<div class="sl-sq-tray"><div class="sl-sq-grid">' + btns.join("") + '</div></div>' + spotHtml + '</div>';
-  }
-
-  function rankSports(sports) {
+  /* Neutral ordering: largest settled sample (N) first, then active markets, then A–Z — NEVER winner-first */
+  function orderSportsNeutral(sports) {
     return (sports || []).slice().sort(function (a, b) {
-      var aPos = (a.bets || 0) >= 1 && (a.roi_pct || 0) > 0 ? 1 : 0;
-      var bPos = (b.bets || 0) >= 1 && (b.roi_pct || 0) > 0 ? 1 : 0;
-      if (bPos !== aPos) return bPos - aPos;
       if ((b.bets || 0) !== (a.bets || 0)) return (b.bets || 0) - (a.bets || 0);
-      if ((b.roi_pct || 0) !== (a.roi_pct || 0)) return (b.roi_pct || 0) - (a.roi_pct || 0);
-      return (b.active_markets || 0) - (a.active_markets || 0);
+      if ((b.active_markets || 0) !== (a.active_markets || 0)) return (b.active_markets || 0) - (a.active_markets || 0);
+      return String(a.label || "").localeCompare(String(b.label || ""));
     });
   }
 
   function buildChartsPanel(D) {
-    var sports = rankSports(D.sports);
-    var topSports = showAllSports ? sports : sports.slice(0, 5);
+    var sports = orderSportsNeutral(D.sports);
+    var settledSports = sports.filter(function (s) { return (s.bets || 0) > 0; });
+    var shown = showUnsettledSports ? sports : (settledSports.length ? settledSports : sports);
     var totBets = 0, totWins = 0, totMiss = 0, totUnits = 0;
     sports.forEach(function (s) {
       totBets += (s.bets || 0);
@@ -263,56 +203,52 @@
       totMiss += (s.missed || 0);
       totUnits += (s.units || 0);
     });
-    var winPct = totBets > 0 ? Math.round(1000 * totWins / totBets) / 10 : 0;
-    var missPct = totBets > 0 ? Math.round((100 - winPct) * 10) / 10 : 0;
-    var totRoi = totBets > 0 ? Math.round(1000 * totUnits / totBets) / 10 : 0;
-
-    var ringBg = totBets > 0
-      ? "conic-gradient(#5ef29e 0 " + winPct + "%, #c93838 " + winPct + "% 100%)"
-      : "conic-gradient(rgba(255,255,255,.15) 0 100%)";
-
+    var big = TS().enough(totBets), winPct = big ? 100 * totWins / totBets : 0;
+    var totRet = fmtRet(totBets ? 100 * totUnits / totBets : null, totBets);
     var ringHtml = '<div class="sl-ring-card">' +
-      '<div class="sl-ring" style="background:' + ringBg + '" aria-label="Win rate ' + winPct + '% green, ' + missPct + '% red"><b>' + (totBets ? winPct.toFixed(0) + "%" : "—") + '</b></div>' +
-      '<div class="sl-ring-info"><h3>All ' + sports.length + ' Sports · Green % vs Red %</h3>' +
+      '<div class="sl-ring" style="background:' + (big ? "conic-gradient(#5ef29e 0 " + winPct + "%, #3d5c50 " + winPct + "% 100%)" : "conic-gradient(rgba(255,255,255,.15) 0 100%)") + '" aria-hidden="true"><b>' + totWins + '</b></div>' +
+      '<div class="sl-ring-info"><h3>All ' + sports.length + ' sports, won and missed</h3>' +
       '<div class="sl-ring-nums">' +
-        '<span class="g">● ' + winPct.toFixed(1) + '% Won (' + totWins + ')</span>' +
-        '<span class="r">● ' + missPct.toFixed(1) + '% Missed (' + totMiss + ')</span>' +
-        '<span class="m">Net: <b style="color:' + (totRoi >= 0 ? "#5ef29e" : "#ff7b7b") + '">' + (totBets ? pct(totRoi) : "Tracking") + '</b></span>' +
+        '<span class="g">● ' + totWins + ' won</span>' +
+        '<span class="r">● ' + totMiss + ' missed</span>' +
+        '<span class="m">Win rate ' + esc(TS().say("rate", totBets ? 100 * totWins / totBets : null, totBets)) + '</span>' +
+        '<span class="m">Return before commission <b class="sl-tot ' + cc(totRet) + '">' + esc(totRet.withCount) + '</b></span>' +
       '</div></div></div>';
 
     var maxAbs = 25;
-    topSports.forEach(function (s) { if (s.bets > 0) maxAbs = Math.max(maxAbs, Math.abs(s.roi_pct || 0)); });
-    var barRows = topSports.map(function (s) {
-      var has = (s.bets || 0) > 0;
-      var v = s.roi_pct || 0;
-      var wPct = has ? Math.min(48, Math.max(4, (Math.abs(v) / maxAbs) * 48)) : 0;
-      var fill = has ? '<span class="sl-bar-fill ' + (v >= 0 ? "pos" : "neg") + '" style="width:' + wPct.toFixed(1) + '%"></span>' : '';
-      var valHtml = has
-        ? '<span class="sl-bar-val ' + (v >= 0 ? "pos" : "neg") + '">' + pct(v) + '</span>'
-        : '<span class="sl-bar-val wait">' + s.active_markets + ' live</span>';
+    shown.forEach(function (s) { var r = fmtRet(s.roi_pct, s.bets); if (r.ok) maxAbs = Math.max(maxAbs, Math.abs(r.roi)); });
+    var barRows = shown.map(function (s) {
+      var r = fmtRet(s.roi_pct, s.bets);
+      var wPct = r.ok ? Math.min(48, Math.max(4, (Math.abs(r.roi) / maxAbs) * 48)) : 0;
+      var fill = r.ok ? '<span class="sl-bar-fill ' + cc(r) + '" style="width:' + wPct.toFixed(1) + '%"></span>' : '';
+      var valHtml = '<span class="sl-bar-val ' + (s.bets ? cc(r) : "wait") + '">' + esc(r.withCount) + '</span>';
       return '<div class="sl-bar-row"><span class="sl-bar-lbl">' + esc(s.short) + '</span>' +
         '<div class="sl-bar-track"><span class="sl-bar-zero"></span>' + fill + '</div>' + valHtml + '</div>';
     }).join("");
 
     var barsHtml = '<div class="sl-bars">' +
-      '<div class="sl-bars-hd"><span>Top ' + topSports.length + ' Sports Return % (Green + vs Red -)</span><span style="color:rgba(235,248,240,.6)">0% break-even</span></div>' +
+      '<div class="sl-bars-hd"><span>Return by sport before commission, most results first</span><span style="color:rgba(235,248,240,.8)">middle line = break-even</span></div>' +
       barRows + '</div>';
 
     return '<div class="sl-panel">' + ringHtml + barsHtml + '</div>';
   }
 
   function buildPerSportCharts(D) {
-    var sports = rankSports(D.sports);
-    var shown = showAllSports ? sports : sports.slice(0, 5);
+    var sports = orderSportsNeutral(D.sports);
+    var settledSports = sports.filter(function (s) { return (s.bets || 0) > 0; });
+    var unsettledCount = sports.length - settledSports.length;
+    var shown = showUnsettledSports ? sports : (settledSports.length ? settledSports : sports);
+
     var cards = shown.map(function (s) {
       var has = (s.bets || 0) > 0;
-      var wp = has ? (s.win_pct || 0) : 0;
-      var mp = has ? Math.round((100 - wp) * 10) / 10 : 0;
-      var ringBg = has
-        ? "conic-gradient(#5ef29e 0 " + wp + "%, #c93838 " + wp + "% 100%)"
+      var r = fmtRet(s.roi_pct, s.bets);
+      var comm = TS().getCommission(s);
+      var ok = TS().enough(s.bets), wp = ok ? Number(s.win_pct) || 0 : 0;
+      var ringBg = ok
+        ? "conic-gradient(#5ef29e 0 " + wp + "%, #3d5c50 " + wp + "% 100%)"
         : "conic-gradient(rgba(255,255,255,.14) 0 100%)";
-      var roiCls = !has ? "wait" : (s.roi_pct >= 0 ? "pos" : "neg");
-      var roiTxt = has ? pct(s.roi_pct) : (s.active_markets + " live");
+      var roiCls = has ? cc(r) : "wait";
+      var roiTxt = r.withCount;
       var tiles = (s.recent_tiles || []).slice(-12);
       var sq = [];
       for (var i = 0; i < 12; i++) {
@@ -320,26 +256,27 @@
         else sq.push('<s></s>');
       }
       var splitLine = has
-        ? '<span><b class="g">' + wp.toFixed(0) + '% green</b> · <b class="r">' + mp.toFixed(0) + '% red</b></span>'
+        ? '<span>Win rate ' + esc(TS().say("rate", (s.bets > 0 && s.wins != null) ? (100 * s.wins / s.bets) : s.win_pct, s.bets, 0, true)) + '</span>'
         : '<span class="m">' + s.active_markets + ' live markets tracking</span>';
       var subLine = has
-        ? '<span class="m">' + s.wins + ' won / ' + s.missed + ' missed · ' + s.test_count + ' tests</span>'
-        : '<span class="m">' + s.test_count + ' paper tests · ' + s.snaps_logged + ' snaps</span>';
+        ? '<span class="m">' + s.wins + ' won, ' + s.missed + ' missed · ' + esc(comm.text) + '</span>'
+        : '<span class="m">' + s.test_count + ' paper tests · ' + esc(comm.text) + '</span>';
       var act = curSport === s.key ? " on" : "";
       return '<button type="button" class="sl-scard' + act + '" data-sp="' + esc(s.key) + '" data-card="1">' +
         '<div class="sl-sc-top"><b>' + esc(s.label) + '</b><span class="sl-sc-roi ' + roiCls + '">' + esc(roiTxt) + '</span></div>' +
         '<div class="sl-sc-mid">' +
-          '<div class="sl-sc-ring" style="background:' + ringBg + '"><span>' + (has ? wp.toFixed(0) + "%" : "—") + '</span></div>' +
+          '<div class="sl-sc-ring" style="background:' + ringBg + '"><span>' + (has ? s.wins : "0") + '</span></div>' +
           '<div class="sl-sc-meta">' + splitLine + subLine + '</div>' +
         '</div>' +
         '<div class="sl-sc-sq" aria-hidden="true">' + sq.join("") + '</div>' +
         '</button>';
     }).join("");
-    var toggleBtn = sports.length > 5
-      ? '<button type="button" class="sl-more" id="slToggleSports" style="margin-top:10px">' + (showAllSports ? 'Show Top 5 Best Sports' : 'Show all ' + sports.length + ' sports') + '</button>'
+
+    var toggleBtn = unsettledCount > 0
+      ? '<button type="button" class="sl-more" id="slToggleSports" style="margin-top:10px">' + (showUnsettledSports ? 'Hide ' + unsettledCount + ' sports with 0 settled bets' : 'Showing ' + settledSports.length + ' of ' + sports.length + ' sports. Show ' + unsettledCount + ' with 0 settled bets') + '</button>'
       : '';
     return '<div class="sl-sp-charts">' +
-      '<div class="sl-sec-h"><h2>' + (showAllSports ? 'All ' + sports.length + ' Sports · Separate Live Charts' : 'Top 5 Best Sports · Separate Live Charts (of ' + sports.length + ' running)') + '</h2><small>Tap any sport chart to filter its tests below</small></div>' +
+      '<div class="sl-sec-h"><h2>' + (showUnsettledSports ? 'All ' + sports.length + ' Sports' : 'All ' + shown.length + ' Sports With Settled Results (of ' + sports.length + ' tracked)') + '</h2><small>Most settled bets first, ahead and behind together. Tap any sport to see its tests below.</small></div>' +
       '<div class="sl-sp-grid">' + cards + '</div>' + toggleBtn + '</div>';
   }
 
@@ -347,47 +284,45 @@
     var el = ensureContainer();
     if (!DATA) {
       el.innerHTML = LOAD_ERR
-        ? '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 18 Sports</span><h1>Sports Lab</h1><p>Could not reach the latest paper data right now.</p><button type="button" class="sl-more" id="slRetryLoad">Retry now</button></div></div>'
-        : '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · 18 Sports</span><h1>Sports Lab</h1><p>Loading live 18-sport paper tracker...</p></div></div>';
+        ? '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · Sports Lab</span><h1>Sports Lab</h1><p>Could not load the latest sports paper-test data right now.</p><button type="button" class="sl-more" id="slRetryLoad">Try again</button></div></div>'
+        : '<div class="sl-hd"><div><span class="sl-eye">Paper Testing · Sports Lab</span><h1>Sports Lab</h1><p>Loading live sports paper tracker...</p></div></div>';
       var rb = el.querySelector("#slRetryLoad");
       if (rb) rb.addEventListener("click", function () { LOAD_ERR = false; render(); loadData(); });
       return;
     }
     var D = DATA;
     var sports = D.sports || [];
-    var tests = (D.tests || []).filter(function (t) { return curSport === "all" || t.sport === curSport; });
+    /* Neutral order for tests: largest N descending, then name A–Z (never winner-first) */
+    var tests = (D.tests || [])
+      .filter(function (t) { return curSport === "all" || t.sport === curSport; })
+      .slice()
+      .sort(function (a, b) {
+        return (Number(b.bets) || 0) - (Number(a.bets) || 0) || String(a.name || "").localeCompare(String(b.name || ""));
+      });
     var upcoming = (D.upcoming || []).filter(function (u) { return curSport === "all" || u.sport === curSport; });
     var visibleTests = showAll ? tests : tests.slice(0, 14);
 
-    var pillsHtml = '<button type="button" class="sl-pill' + (curSport === "all" ? " on" : "") + '" data-sp="all">All ' + sports.length + ' Sports (' + D.total_tests + ')</button>' +
-      rankSports(sports).map(function (s) {
-        return '<button type="button" class="sl-pill' + (curSport === s.key ? " on" : "") + '" data-sp="' + esc(s.key) + '">' + esc(s.short) + ' (' + s.active_markets + ' live)</button>';
+    var pillsHtml = '<button type="button" class="sl-pill' + (curSport === "all" ? " on" : "") + '" data-sp="all">All ' + sports.length + ' Sports (' + (D.tests || []).length + ')</button>' +
+      orderSportsNeutral(sports).map(function (s) {
+        return '<button type="button" class="sl-pill' + (curSport === s.key ? " on" : "") + '" data-sp="' + esc(s.key) + '">' + esc(s.short) + ' (' + (s.bets || 0) + ')</button>';
       }).join("");
 
     var testRows = visibleTests.map(function (t) {
-      var roiHtml = t.bets > 0
-        ? '<em class="sl-roi' + (t.roi_pct < 0 ? " neg" : "") + '">' + pct(t.roi_pct) + '</em>'
-        : '<em class="sl-roi wait">Tracking</em>';
-      var ci = t.bets > 0 ? wilsonCI(t.won_clean, t.bets) : null;
-      var zSafe = safeZ(t.luck_z, t.bets);
-      var net5 = t.bets > 0 ? netRoi(t.roi_pct, t.strike_pct != null ? t.strike_pct : (ci ? ci.p : 50), 0.05) : null;
-      var commStr = net5
-        ? ' · Net @ 5% comm ' + pct(net5.netRoiPct) + (net5.flippedNegative ? ' (flips neg)' : '')
-        : '';
-      var statStr = ci
-        ? ' · 95% CI ' + ci.lo.toFixed(0) + '–' + ci.hi.toFixed(0) + '%' + (zSafe != null ? ' · z ' + zSafe.toFixed(2) : ' · z suppressed (N<30)') + commStr
-        : '';
+      var r = fmtRet(t.roi_pct, t.bets);
+      var ruleClean = TS().cleanLabel(t.rule_short, t.bets, false);
+      var angleClean = TS().cleanLabel(t.angle, t.bets, false);
       var metaLine = t.bets > 0
-        ? esc(t.rule_short) + ' · N=' + t.bets + ' · ' + t.won_clean + ' won / ' + t.missed + ' missed (' + t.strike_pct + '% green)' + statStr
-        : esc(t.angle + ' · ' + t.rule_short);
+        ? esc(ruleClean) + ' · ' + t.won_clean + ' won, ' + t.missed + ' missed' + (r.tooSmall ? "" : '. Win rate ' + esc(TS().say("rate", (t.bets > 0 && t.won_clean != null) ? (100 * t.won_clean / t.bets) : t.strike_pct, t.bets, 0, true)) + ", " + esc(TS().range(t.won_clean, t.bets)) + ". " + esc(TS().say("return", t.recent30_roi, 30, 1, true)) + " over the last 30." + esc(commNetText(D, t)))
+        : esc(angleClean + (ruleClean ? ' · ' + ruleClean : ''));
+      var roiHtml = '<em class="sl-roi ' + (t.bets ? cc(r) : "wait") + '">' + esc(r.withCount) + '</em>';
       return '<li class="sl-row">' +
         '<span class="sl-stag ' + esc(t.sport) + '">' + esc(String(t.sport || "").replace(/_/g, " ")) + '</span>' +
-        '<div class="sl-info"><div class="sl-info-top"><b>' + esc(t.name) + '</b>' + badge(t.form_state, t.recent30_roi, t.bets) + '</div><small>' + metaLine + '</small></div>' +
+        '<div class="sl-info"><div class="sl-info-top"><b>' + esc(t.name) + '</b></div><small>' + metaLine + '</small></div>' +
         roiHtml + '</li>';
     }).join("");
 
     var moreBtn = (!showAll && tests.length > visibleTests.length)
-      ? '<button type="button" class="sl-more" id="slShowAll">Show all ' + tests.length + ' paper tests</button>'
+      ? '<button type="button" class="sl-more" id="slShowAll">Showing ' + visibleTests.length + ' of ' + tests.length + ' paper tests. Show all ' + tests.length + '</button>'
       : '';
 
     var upRows = upcoming.slice(0, 12).map(function (u) {
@@ -397,24 +332,34 @@
         '<span class="sl-up-t">' + esc(fmtTime(u.start)) + '</span></li>';
     }).join("") || '<li class="sl-up-row"><div class="sl-info"><small>Watching for next live markets in this sport.</small></div></li>';
 
+    /* Plain-English archive staleness note (zero developer jargon) */
     var appFresh = (window.TE90 && window.TE90.checkAppDataFreshness) ? window.TE90.checkAppDataFreshness(window.APP_DATA) : null;
-    var staleNote = appFresh && appFresh.stale
-      ? ' · Historical app_data STALE (data_to ' + esc(appFresh.dataTo || 'missing') + ', ' + (appFresh.invalidDate || appFresh.innerHours == null ? 'invalid/missing date' : (appFresh.innerHours.toFixed(1) + 'h old')) + ')'
-      : '';
+    var staleNote = "";
+    if (appFresh && appFresh.stale) {
+      var dtTxt = appFresh.dataTo ? TS().dayLabel(appFresh.dataTo, true) : "date missing";
+      staleNote = " · Historical racing archive last updated " + esc(dtTxt) + " (more than a day old).";
+    }
+
+    /* Data-driven commission summary from sports_lab.json comm_note fields */
+    var commNotes = [];
+    sports.forEach(function (s) {
+      if (s && s.comm_note && commNotes.indexOf(s.comm_note) < 0) commNotes.push(s.comm_note);
+    });
+    var commSummary = commNotes.length ? ("Commission, from the feed: " + commNotes.join("; ")) : "Commission: not stated";
 
     el.innerHTML = '<div class="sl-hd">' +
-      '<div><span class="sl-eye">' + sports.length + '-Sport Always-On Paper Lab · Separate From Horses &amp; Dogs</span>' +
-      '<h1>Sports Lab (' + D.total_tests + ' Live Paper Tests)</h1>' +
-      '<p>Top 5 best sports shown at a glance with separate red &amp; green % charts and live win squares — all ' + sports.length + ' sports run continuously on paper. Net-of-5%-commission estimates shown beside gross (Betfair AU racing uses 8%/10%)' + staleNote + '.</p></div>' +
-      '<div class="sl-kpis"><div><b>' + D.total_active_markets + '</b><small>live markets</small></div><div><b>' + D.total_tests + '</b><small>paper tests</small></div><div><b>' + D.total_settled_markets + '</b><small>settled</small></div></div>' +
+      '<div><span class="sl-eye">' + sports.length + ' sports on paper, separate from horses and dogs</span>' +
+      '<h1>Sports Lab' + (D.total_tests ? ' (' + D.total_tests + ' paper tests)' : '') + '</h1>' +
+      '<p>Sports and tests are listed with the most results first, whether they are ahead or behind. Under 30 results you see “not enough data”. Returns are before commission unless it says so. ' + esc(commSummary) + staleNote + '</p></div>' +
+      '<div class="sl-kpis"><div><b>' + TS().statedOrNot(D.total_active_markets) + '</b><small>live markets</small></div><div><b>' + TS().statedOrNot(D.total_tests) + '</b><small>paper tests</small></div><div><b>' + TS().statedOrNot(D.total_settled_markets) + '</b><small>settled</small></div></div>' +
       '</div>' +
-      '<div class="sl-viz">' + buildSquaresPanel(D) + buildChartsPanel(D) + '</div>' +
+      '<div class="sl-viz sl-one">' + buildChartsPanel(D) + '</div>' +
       buildPerSportCharts(D) +
-      '<button type="button" class="sl-app-tog" id="slToggleDeep">' + (showDeepMobile ? 'Hide full test breakdown' : 'Show full ' + D.total_tests + ' tests &amp; live matches') + '</button>' +
+      '<button type="button" class="sl-app-tog" id="slToggleDeep">' + (showDeepMobile ? 'Hide full test breakdown' : 'Show all tests &amp; live matches') + '</button>' +
       '<div class="sl-deep" id="slDeepSection"><div class="sl-pills">' + pillsHtml + '</div>' +
       '<div class="sl-cols">' +
-        '<div><div class="sl-sec-h"><h2>Active Paper Tests (' + tests.length + ')</h2><small>Updated ' + esc(D.updated) + '</small></div><ul class="sl-list">' + testRows + '</ul>' + moreBtn + '</div>' +
-        '<div><div class="sl-sec-h"><h2>Next Live Markets Tracked</h2><small>Pre-match velocity logging</small></div><ul class="sl-list">' + upRows + '</ul></div>' +
+        '<div><div class="sl-sec-h"><h2>Active Paper Tests (' + tests.length + ')</h2><small>Most results first · Updated ' + esc(D.updated) + '</small></div><ul class="sl-list">' + testRows + '</ul>' + moreBtn + '</div>' +
+        '<div><div class="sl-sec-h"><h2>Next Live Markets Tracked</h2><small>Prices are logged before each match</small></div><ul class="sl-list">' + upRows + '</ul></div>' +
       '</div></div>';
 
     el.classList.toggle("show-deep", showDeepMobile);
@@ -435,24 +380,10 @@
         }
       });
     });
-    el.querySelectorAll("[data-ti]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        activeTileIdx = parseInt(btn.getAttribute("data-ti"), 10) || 0;
-        render();
-      });
-    });
-    el.querySelectorAll("[data-step]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var n = (D.best_test && D.best_test.tiles) ? D.best_test.tiles.length : 0;
-        if (!n) return;
-        activeTileIdx = (activeTileIdx + parseInt(btn.getAttribute("data-step"), 10) + n) % n;
-        render();
-      });
-    });
     var more = el.querySelector("#slShowAll");
     if (more) more.addEventListener("click", function () { showAll = true; render(); });
     var tog = el.querySelector("#slToggleSports");
-    if (tog) tog.addEventListener("click", function () { showAllSports = !showAllSports; render(); });
+    if (tog) tog.addEventListener("click", function () { showUnsettledSports = !showUnsettledSports; render(); });
     var dbtn = el.querySelector("#slToggleDeep");
     if (dbtn) dbtn.addEventListener("click", function () { showDeepMobile = !showDeepMobile; render(); });
   }
@@ -499,7 +430,6 @@
         });
       }
     }
-    // Keep Sports Lab / Stats button intact whenever the core SPA re-renders #pgrow or #tabbar
     if (!navObserverBound && typeof MutationObserver !== "undefined") {
       var obs = new MutationObserver(function () {
         var p = document.getElementById("pgrow");
@@ -514,8 +444,9 @@
     }
   }
 
+  /* No ?t= cache-buster so Service Worker offline cache hits reliably */
   function loadData() {
-    fetch("./sports_lab.json?t=" + Date.now()).then(function (r) {
+    fetch("./sports_lab.json", { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (j) {
@@ -542,12 +473,8 @@
   window.TESLGuard = {
     cleanText: cleanText,
     cleanObj: cleanObj,
-    safeZ: safeZ,
-    wilsonCI: wilsonCI,
-    maxDD: maxDD,
     netRoi: netRoi,
     betfairNetRoiPct: betfairNetRoiPct,
-    badge: badge,
     renderSportsLab: function (payload) {
       DATA = cleanObj(payload);
       LOAD_ERR = false;
