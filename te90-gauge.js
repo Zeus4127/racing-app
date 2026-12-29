@@ -158,23 +158,27 @@
 
   function wrapSanitizedResponse(resp) {
     if (!resp || resp.__te90Sanitized) return resp;
-    var proxy = Object.create(resp);
-    proxy.__te90Sanitized = true;
-    proxy.ok = resp.ok;
-    proxy.status = resp.status;
-    proxy.statusText = resp.statusText;
-    proxy.json = function () {
-      return resp.json().then(function (d) { return sanitizeData(d); });
+    return {
+      __te90Sanitized: true,
+      ok: resp.ok,
+      status: resp.status,
+      statusText: resp.statusText,
+      headers: resp.headers,
+      url: resp.url,
+      redirected: resp.redirected,
+      type: resp.type,
+      json: function () {
+        return resp.json().then(function (d) { return sanitizeData(d); });
+      },
+      text: function () {
+        return typeof resp.text === "function"
+          ? resp.text().then(function (t) { return sanitizeText(t); })
+          : Promise.resolve("");
+      },
+      clone: function () {
+        return typeof resp.clone === "function" ? wrapSanitizedResponse(resp.clone()) : resp;
+      }
     };
-    if (typeof resp.text === "function") {
-      proxy.text = function () {
-        return resp.text().then(function (t) { return sanitizeText(t); });
-      };
-    }
-    if (typeof resp.clone === "function") {
-      proxy.clone = function () { return wrapSanitizedResponse(resp.clone()); };
-    }
-    return proxy;
   }
 
   /* Intercept JSON fetches at runtime to mask legacy third-party owner names without modifying live files */
@@ -607,15 +611,20 @@
     return p.then(function () { renderDeck(); syncStarButtons(); });
   }
 
+  function csvSafeCell(s) {
+    var v = String(s == null ? "" : s);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+
   function exportCSV() {
     var rows = Object.keys(STARRED).map(function (k) { return STARRED[k]; });
     var lines = [
-      "# Track Edge Paper Blackbook (18+ Paper Testing Only - No Real Money)",
+      "# Track Edge Paper Blackbook (18+ Paper Testing Only - No Real Money - Saved on this device)",
       "type,name,code,detail,saved_at"
     ];
     rows.forEach(function (r) {
-      var q = function (s) { return '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"'; };
-      lines.push([q(r.type), q(r.name), q(r.code), q(r.detail), q(r.saved_at)].join(","));
+      lines.push([csvSafeCell(r.type), csvSafeCell(r.name), csvSafeCell(r.code), csvSafeCell(r.detail), csvSafeCell(r.saved_at)].join(","));
     });
     var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
     var a = D.createElement("a");
@@ -732,14 +741,22 @@
 
   function buildGaugeCard() {
     var pt = DATA.leads && DATA.leads.positive_trials;
+    var tests = (pt && Array.isArray(pt.positive_tests)) ? pt.positive_tests : [];
     var bt = pt && pt.best_test;
+    if (bt && Number(bt.bets) < 50) {
+      var eligible = tests.find(function (x) { return x && Number(x.bets) >= 50; });
+      if (eligible) bt = eligible;
+    }
     if (!bt) return "";
     var ci = wilsonCI(bt.won_clean, bt.bets);
     var dd = maxDrawdownFromTiles(bt.tiles);
     var z = safeLuckZ(bt.luck_z, bt.bets);
     var early = earlyBadgeHtml(bt.bets);
+    var promoGate = Number(bt.bets) < 50
+      ? '<span class="te90-early">Tracking only (N&lt;50 — not promoted)</span>'
+      : '<span class="te90-pill ok">N=' + bt.bets + ' settled</span>';
     return '<div class="te90-card">' +
-      '<h3><span>Lead Paper Strategy Calibration &amp; Risk</span>' + (early || '<span class="te90-pill ok">N=' + bt.bets + ' settled</span>') + '</h3>' +
+      '<h3><span>Lead Paper Strategy Calibration &amp; Risk</span>' + (early || promoGate) + '</h3>' +
       '<p><b>' + esc(sanitizeText(bt.name)) + '</b> &middot; ' + esc(sanitizeText(bt.rule_short)) + '</p>' +
       gaugeSVG({ p: ci.p, lo: ci.lo, hi: ci.hi, n: bt.bets, minN: 30, label: "Wilson 95% CI " + ci.lo.toFixed(1) + "% to " + ci.hi.toFixed(1) + "%" }) +
       '<div class="te90-metrics">' +
@@ -847,16 +864,16 @@
           return '<li class="' + (hit ? "match" : "") + '"><div><b>' + esc(nm) + '</b><small>' + esc(it.type) + " &middot; " + esc(sanitizeText(it.detail || "")) + (hit ? " &middot; Running today (" + esc(hit) + ")" : "") + '</small></div>' +
             '<button type="button" class="te90-btn ghost" data-te90-rm="' + esc(k) + '">Remove</button></li>';
         }).join("") + "</ul>"
-      : '<p>Tap any runner or strategy star to save locally in your browser IndexedDB (read-only over published JSON; never leaves this device).</p>';
+      : '<p>Tap any runner or strategy star to keep a personal paper watchlist — saved on this device only (read-only over published data, never leaves this device).</p>';
 
     return '<div class="te90-card" id="te90Blackbook">' +
-      '<h3><span>IndexedDB Paper Blackbook (' + keys.length + ')</span>' +
+      '<h3><span>Paper Blackbook (' + keys.length + ') <small style="font:600 11.5px Inter,sans-serif;color:#a5cbb8">Saved on this device</small></span>' +
       '<span class="te90-bbrow">' +
       '<button type="button" class="te90-btn ghost" data-te90-bbtog="1">' + (OPEN_BB ? "Hide list" : "Show list") + '</button>' +
       (keys.length ? '<button type="button" class="te90-btn" data-te90-csv="1">Export CSV</button>' : "") +
       '</span></h3>' +
       (quickBtns ? '<div class="te90-bbrow"><span style="font-size:12px;color:#a5cbb8">Quick-star today:</span>' + quickBtns + '</div>' : "") +
-      (OPEN_BB || !keys.length ? listHtml : '<p>' + keys.length + ' saved in local IndexedDB. Tap "Show list" or "Export CSV" anytime.</p>') +
+      (OPEN_BB || !keys.length ? listHtml : '<p>' + keys.length + ' saved on this device. Tap "Show list" or "Export CSV" anytime.</p>') +
       '</div>';
   }
 

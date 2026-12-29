@@ -1,0 +1,500 @@
+/* Wave 14K Track Edge Paper-Only UI Polish (pure presentation layer over live CSS/JS).
+   Strict SVL Green & White palette (green & white buttons ONLY — ZERO yellow buttons!).
+   Red used ONLY on Today's picks misses & Racing/Sports win-square boards.
+   Zero 3D, zero 4K photos, tabular-nums, CLS=0, 0px overflow across 390 / 800 / 1366px. */
+
+/* 1. Kill 390px overflow on te90 pills & enforce tabular-nums */
+.te90-bar {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.te90-pill {
+  white-space: normal !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.te90-early {
+  white-space: normal !important;
+  max-width: 100%;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #e7f7ee !important;
+  border: 1px solid rgba(139, 255, 208, 0.45) !important;
+}
+.te90-pill.stale {
+  background: #0d3f2e !important;
+  color: #cdf1de !important;
+  border: 1px solid rgba(139, 255, 208, 0.42) !important;
+}
+.te90-btn,
+.te90-star,
+.te14-btn {
+  border-radius: 12px !important;
+  font-variant-numeric: tabular-nums;
+}
+/* Strictly green & white buttons only (never yellow) */
+.te14-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  background: transparent;
+  color: #ffffff;
+  font: 700 13.5px/1.2 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.te14-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.te14-btn.pri,
+.te14-btn[aria-pressed="true"] {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #05231a;
+}
+.te14-btn.pri:hover,
+.te14-btn[aria-pressed="true"]:hover {
+  background: #cdf1de;
+  border-color: #cdf1de;
+}
+.te14-btn.green {
+  background: #12885a;
+  border-color: rgba(139, 255, 208, 0.55);
+  color: #ffffff;
+}
+.te14-btn.green:hover {
+  background: #16a06a;
+}
+
+/* 2. 800px Half-Screen Nav & Search Rescue (0 clipped buttons, 0 half-screen wraps) */
+@media (min-width: 761px) and (max-width: 999px) {
+  .tnav {
+    padding: 0 12px !important;
+  }
+  .tnav .pgrow {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 2px 4px !important;
+    overflow: visible !important;
+    padding: 4px 0 !important;
+  }
+  #pgrow .nb,
+  #pgrow .np-nav,
+  #pgrow .sl-nav-btn {
+    padding: 7px 8px !important;
+    height: auto !important;
+    font-size: 14px !important;
+  }
+  #pgrow .nsp {
+    display: none !important;
+  }
+  #pgrow .nsearch {
+    width: 78px !important;
+    min-width: 72px !important;
+    margin-left: auto !important;
+    padding: 0 10px !important;
+    font-size: 0 !important;
+    justify-content: center !important;
+    height: 34px !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: rgba(255, 255, 255, 0.24) !important;
+    color: #e3f2ea !important;
+  }
+  #pgrow .nsearch::after {
+    content: "Search";
+    font: 600 13px var(--sans);
+  }
+  #pgrow .nsearch .kbd {
+    display: none !important;
+  }
+  .mast {
+    padding: 8px 12px !important;
+    gap: 6px 10px !important;
+  }
+}
+
+/* 3. First Screen C: Visual Confidence & Sample-Size (N) Gauge (<1 KB pure SVG/CSS, CLS=0) */
+.te14-c-gauge {
+  margin: 14px 0 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(5, 35, 26, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  align-items: center;
+  min-height: 86px;
+  font-variant-numeric: tabular-nums;
+}
+.te14-c-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.te14-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font: 700 12.5px/1.2 var(--sans);
+  letter-spacing: 0.01em;
+}
+.te14-verdict.profit {
+  background: #ffffff;
+  color: #05231a;
+}
+.te14-verdict.early {
+  background: rgba(255, 255, 255, 0.14);
+  color: #e7f7ee;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.te14-verdict.down {
+  background: #08301f;
+  color: #cdf1de;
+  border: 1px solid rgba(139, 255, 208, 0.35);
+}
+.te14-c-n {
+  font: 700 13px/1.2 var(--mono);
+  color: #8bffd0;
+  font-variant-numeric: tabular-nums;
+}
+.te14-c-meta {
+  font: 500 13px/1.4 var(--sans);
+  color: #dcefe5;
+  margin: 2px 0 0;
+}
+.te14-c-svg {
+  width: 196px;
+  height: 36px;
+  display: block;
+}
+.te14-c-sub {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  justify-content: space-between;
+  font: 500 12.5px/1.35 var(--sans);
+  color: #cfe6da;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 7px;
+}
+@media (max-width: 760px) {
+  .te14-c-gauge {
+    grid-template-columns: minmax(0, 1fr);
+    order: 3;
+    margin: 10px 0 4px;
+  }
+  .te14-c-svg {
+    width: 100%;
+    max-width: 240px;
+  }
+}
+
+/* 4. Recent sealed vs older history toggle (tabular-nums) */
+.te14-split-card {
+  background: #0c3a2b;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin: 14px 0 0;
+  color: #e7f7ee;
+  font-variant-numeric: tabular-nums;
+}
+.te14-split-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+.te14-split-head h3 {
+  margin: 0;
+  font: 700 17px/1.2 var(--disp);
+  color: #ffffff;
+}
+.te14-split-head p {
+  margin: 3px 0 0;
+  font: 500 13.5px/1.4 var(--sans);
+  color: #cfe6da;
+}
+.te14-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: rgba(5, 35, 26, 0.55);
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.te14-seg button {
+  min-height: 38px;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 10px !important;
+  background: transparent;
+  color: #dcefe5;
+  font: 600 13.5px/1.2 var(--sans);
+  cursor: pointer;
+}
+.te14-seg button[aria-pressed="true"] {
+  background: #ffffff;
+  color: #05231a;
+  font-weight: 700;
+}
+.te14-split-body {
+  min-height: 230px; /* CLS = 0 across toggle switches */
+}
+.te14-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.te14-kpi {
+  background: rgba(5, 35, 26, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.te14-kpi span {
+  display: block;
+  font: 600 11px/1.2 var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #a5cbb8;
+}
+.te14-kpi b {
+  display: block;
+  font: 700 20px/1.2 var(--disp);
+  color: #ffffff;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.te14-kpi b.up {
+  color: #8bffd0;
+}
+.te14-kpi b.neg {
+  color: #cdf1de;
+  background: transparent !important;
+}
+.te14-kpi small {
+  display: block;
+  font: 500 12px/1.3 var(--sans);
+  color: #a5cbb8;
+  margin-top: 2px;
+}
+.te14-tbl-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.te14-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font: 500 13px/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.te14-tbl th,
+.te14-tbl td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+  vertical-align: middle;
+}
+.te14-tbl th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #a5cbb8;
+  white-space: nowrap;
+}
+.te14-tbl th.num,
+.te14-tbl td.num {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.te14-tbl td.strat {
+  min-width: 190px;
+  color: #ffffff;
+  font-weight: 600;
+}
+.te14-bar-svg {
+  width: 100px;
+  height: 14px;
+  display: inline-block;
+  vertical-align: middle;
+}
+.te14-split-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px;
+  color: #cfe6da;
+}
+
+/* 5. <=760px Mobile Fold-Away Drawers (clean phone ergonomics, >=2.5 screens useful info) */
+details.te14-fold {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  background: #0c3a2b;
+  overflow: hidden;
+  margin-top: 12px;
+}
+details.te14-fold > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  min-height: 48px;
+  font: 700 15px/1.25 var(--disp);
+  color: #ffffff;
+  background: rgba(5, 35, 26, 0.35);
+}
+details.te14-fold > summary::-webkit-details-marker {
+  display: none;
+}
+details.te14-fold > summary::after {
+  content: "Show ▾";
+  font: 700 12.5px/1 var(--sans);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  white-space: nowrap;
+}
+details.te14-fold[open] > summary::after {
+  content: "Hide ▴";
+  background: #ffffff;
+  color: #05231a;
+}
+details.te14-fold .te14-fold-in {
+  padding: 0 14px 14px;
+}
+details.te14-fold .te90-card,
+details.te14-fold .te14-split-card {
+  border: 0;
+  margin: 0;
+  padding: 12px 2px 4px;
+  background: transparent;
+}
+
+/* Law 2 mandatory plain-English compliance bar */
+.te14-law2 {
+  margin: 14px 0 0;
+  padding: 11px 15px;
+  border-radius: 12px;
+  background: #072c20;
+  border: 1px solid rgba(139, 255, 208, 0.25);
+  color: #dcefe5;
+  font: 500 13.5px/1.45 var(--sans);
+}
+.te14-law2 b {
+  color: #ffffff;
+}
+@media (max-width: 760px) {
+  .te14-split-card {
+    padding: 14px 14px;
+  }
+  .te14-split-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .te14-seg {
+    width: 100%;
+  }
+  .te14-seg button {
+    flex: 1 1 auto;
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+  .te14-split-body {
+    min-height: 260px;
+  }
+  .te90-deck {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Round 2: time covered under each record name; stacked rows on phones so N, profit and verdict need no sideways swipe */
+.te14-tbl td.strat small {
+  display: block;
+  margin-top: 2px;
+  font: 500 12px/1.3 var(--sans);
+  color: #a5cbb8;
+}
+@media (max-width: 760px) {
+  .te14-tbl,
+  .te14-tbl tbody,
+  .te14-tbl tr,
+  .te14-tbl td {
+    display: block;
+    width: auto;
+  }
+  .te14-tbl thead {
+    display: none;
+  }
+  .te14-tbl tr {
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .te14-tbl td {
+    border: 0;
+    padding: 3px 0;
+  }
+  .te14-tbl td.strat {
+    min-width: 0;
+    padding-bottom: 5px;
+  }
+  .te14-tbl td[data-l],
+  .te14-tbl td.num[data-l] {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    text-align: right;
+    white-space: normal;
+  }
+  .te14-tbl td[data-l]::before {
+    content: attr(data-l);
+    flex: none;
+    font: 600 12px/1.3 var(--sans);
+    color: #a5cbb8;
+  }
+  .te14-tbl .te14-bar-svg {
+    display: none;
+  }
+}
+
+/* Red stays on Today's picks and the win-square boards only: commission losses use pale green-grey with their minus sign */
+.te90-tbl .te90-neg {
+  color: #b9cfc4 !important;
+}
+
+/* Two cards fill the row on laptops, so no empty space sits beside the Blackbook card */
+@media (min-width: 761px) {
+  #te90DeckWrap .te90-deck {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
