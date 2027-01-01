@@ -472,15 +472,15 @@
  "proof": {
   "best_way": "Most likely, from a good box (dogs and horses, up to 2 a day)",
   "code": "both",
-  "luck_score": 2.54,
+  "luck_score": 2.56,
   "luck_target": 3.5,
-  "pct_to_proof": 72,
+  "pct_to_proof": 73,
   "test_bets": 875,
-  "paper_bets": 26,
-  "paper_roi_pct": 5.6,
-  "est_days_to_proof": 492,
-  "est_date": "2028-05-07",
+  "paper_bets": 27,
+  "paper_roi_pct": 5.9,
+  "est_days_to_proof": 480,
+  "est_date": "2028-04-25",
   "status": "not yet",
-  "updated": "2027-01-01T10:07"
+  "updated": "2027-01-01T11:07"
  }
 }
