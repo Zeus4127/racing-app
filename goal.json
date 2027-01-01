@@ -476,11 +476,11 @@
   "luck_target": 3.5,
   "pct_to_proof": 73,
   "test_bets": 875,
-  "paper_bets": 27,
+  "paper_bets": 28,
   "paper_roi_pct": 5.9,
-  "est_days_to_proof": 480,
-  "est_date": "2028-04-25",
+  "est_days_to_proof": 476,
+  "est_date": "2028-04-21",
   "status": "not yet",
-  "updated": "2027-01-01T12:07"
+  "updated": "2027-01-01T13:07"
  }
 }
